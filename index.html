@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0c120d">
+<meta name="description" content="Chantis Hof-Kapitalist – das gemütliche Bauern-Tycoon-Spiel: Betriebe antippen, Leiter einstellen, Hof-Engel sammeln.">
+<title>Chantis Hof-Kapitalist</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="ladebildschirm">
+  <div class="lade-logo">🌾</div>
+  <div class="lade-name">Chantis Hof-Kapitalist</div>
+  <div class="lade-claim">Dein Hof. Dein Imperium.</div>
+  <div class="lade-balken"><div class="lade-fuellung"></div></div>
+</div>
+
+<header id="kopf">
+  <div class="kopf-zeile">
+    <div class="geld-box">
+      <div class="geld-label">💰 Dein Geld</div>
+      <div id="geldAnzeige" class="geld-wert">0 €</div>
+    </div>
+    <div class="engel-chip" id="engelChip" title="Hof-Engel">
+      <span class="engel-icon">👼</span>
+      <span><b id="engelAnzahl">0</b> Engel<br><small id="engelBonus">+0 % Ertrag</small></span>
+    </div>
+  </div>
+</header>
+
+<main id="app">
+  <!-- BETRIEBE -->
+  <section id="ansicht-betriebe" class="ansicht aktiv">
+    <div class="mengen-zeile">
+      <span class="mengen-label">Kaufmenge:</span>
+      <div class="mengen-gruppe" id="mengenGruppe">
+        <button data-menge="1" class="menge-knopf aktiv">×1</button>
+        <button data-menge="10" class="menge-knopf">×10</button>
+        <button data-menge="100" class="menge-knopf">×100</button>
+      </div>
+    </div>
+    <div id="betriebeListe"></div>
+    <p class="fuss-hinweis">Tipp: Tippe auf einen Betrieb, um seinen Zyklus zu starten. Mit einem Leiter läuft er von allein.</p>
+  </section>
+
+  <!-- LEITER -->
+  <section id="ansicht-leiter" class="ansicht">
+    <h2>🧑‍🌾 Deine Leiter</h2>
+    <p class="erklaerung">Leiter starten ihren Betrieb nach jedem Zyklus automatisch neu – auch wenn du nicht da bist. Jeder Leiter wird einmal eingestellt und bleibt für immer.</p>
+    <div id="leiterListe"></div>
+  </section>
+
+  <!-- UPGRADES -->
+  <section id="ansicht-upgrades" class="ansicht">
+    <h2>⬆️ Upgrades</h2>
+    <p class="erklaerung">Upgrades verdreifachen den Ertrag eines Betriebs – für immer. Bei einer Hof-Übergabe gehen sie verloren.</p>
+    <div id="upgradesListe"></div>
+  </section>
+
+  <!-- FREISCHALTUNGEN -->
+  <section id="ansicht-freischaltungen" class="ansicht">
+    <h2>🔓 Freischaltungen</h2>
+    <p class="erklaerung">Bei 25, 50, 100, 200, 300 und 400 Anlagen verdoppelt sich das Tempo eines Betriebs. Hier siehst du, was du schon geschafft hast – und was als Nächstes kommt.</p>
+    <div id="freischaltungenListe"></div>
+  </section>
+
+  <!-- ENGEL -->
+  <section id="ansicht-engel" class="ansicht">
+    <h2>👼 Hof-Engel</h2>
+    <div id="engelInhalt"></div>
+  </section>
+
+  <!-- STATISTIK & EINSTELLUNGEN -->
+  <section id="ansicht-statistik" class="ansicht">
+    <h2>📊 Statistik &amp; Einstellungen</h2>
+    <div id="statistikInhalt"></div>
+    <div class="karte">
+      <h3>🔊 Töne</h3>
+      <label class="schalter-zeile"><span>Sound-Effekte</span>
+        <input type="checkbox" id="soundSchalter">
+      </label>
+    </div>
+    <div class="karte">
+      <h3>📖 So spielst du</h3>
+      <p class="anleitung">
+        1️⃣ <b>Betrieb antippen</b> – der Zyklus läuft, am Ende gibt es Geld.<br>
+        2️⃣ <b>Anlagen kaufen</b> – mehr Anlagen = mehr Ertrag pro Zyklus. Der Preis steigt mit jeder Anlage leicht an.<br>
+        3️⃣ <b>Leiter einstellen</b> – dann läuft der Betrieb ganz von allein, auch offline.<br>
+        4️⃣ <b>Meilensteine &amp; Upgrades</b> – Tempo verdoppeln, Erträge verdreifachen.<br>
+        5️⃣ <b>Hof-Engel sammeln</b> – Hof übergeben und für jeden Engel dauerhaft +2 % auf alle Erträge bekommen.
+      </p>
+    </div>
+    <div class="karte">
+      <h3>💾 Spielstand sichern</h3>
+      <p class="erklaerung klein">Exportiere deinen Spielstand als Text und bewahre ihn auf. Zum Wiederherstellen einfügen und „Importieren“ tippen. Die App legt außerdem automatisch Sicherungen an.</p>
+      <textarea id="exportFeld" rows="4" placeholder="Hier erscheint dein Spielstand …"></textarea>
+      <div class="knopf-reihe">
+        <button id="exportKnopf" class="knopf sekundaer">📤 Exportieren</button>
+        <button id="importKnopf" class="knopf sekundaer">📥 Importieren</button>
+      </div>
+      <div class="knopf-reihe">
+        <button id="backupKnopf" class="knopf sekundaer">🛟 Letzte Sicherung wiederherstellen</button>
+      </div>
+    </div>
+    <div class="karte gefahr-zone">
+      <h3>⚠️ Alles zurücksetzen</h3>
+      <p class="erklaerung klein">Löscht den kompletten Spielstand – auch die Hof-Engel. Das ist <b>nicht</b> die Hof-Übergabe (die findest du bei den Engeln).</p>
+      <button id="resetKnopf" class="knopf gefahr">Spielstand komplett löschen</button>
+    </div>
+    <p class="fuss-hinweis">Chantis Hof-Kapitalist · Version 1 · Erstellt für Chanti 💚</p>
+  </section>
+</main>
+
+<!-- Willkommen-zurück-Karte -->
+<div id="willkommenKarte" class="overlay versteckt">
+  <div class="overlay-karte">
+    <div class="overlay-icon">🌅</div>
+    <h3>Willkommen zurück!</h3>
+    <p id="willkommenText"></p>
+    <button id="willkommenKnopf" class="knopf primaer gross">👍 Einsammeln</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<nav id="navi">
+  <button data-ansicht="betriebe" class="nav-knopf aktiv"><span class="nav-icon">🏭</span>Betriebe</button>
+  <button data-ansicht="leiter" class="nav-knopf"><span class="nav-icon">🧑‍🌾</span>Leiter</button>
+  <button data-ansicht="upgrades" class="nav-knopf"><span class="nav-icon">⬆️</span>Upgrades</button>
+  <button data-ansicht="freischaltungen" class="nav-knopf"><span class="nav-icon">🔓</span>Frei</button>
+  <button data-ansicht="engel" class="nav-knopf"><span class="nav-icon">👼</span>Engel</button>
+  <button data-ansicht="statistik" class="nav-knopf"><span class="nav-icon">📊</span>Mehr</button>
+</nav>
+
+<script src="logik.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

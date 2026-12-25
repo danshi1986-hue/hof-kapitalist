@@ -1,0 +1,237 @@
+/* Chantis Hof-Kapitalist – dunkles Design (Dunkelgrün/Gold) wie Chanties Apps. */
+:root {
+  --bg: #0c120d;
+  --flaeche: #16211a;
+  --flaeche-2: #1e2f22;
+  --flaeche-3: #28392c;
+  --rand: #2c4634;
+  --text: #eef5ee;
+  --gedaempft: #a9bfa9;
+  --akzent: #7ed957;
+  --akzent-tief: #4c9a2f;
+  --gold: #f2b84b;
+  --rot: #e5534b;
+  --radius: 18px;
+  --schatten: 0 6px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: radial-gradient(120% 60% at 50% 0%, #16281a 0%, var(--bg) 55%) fixed, var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding-bottom: 110px;
+  min-height: 100vh;
+}
+
+/* ---------- Ladebildschirm ---------- */
+#ladebildschirm {
+  position: fixed; inset: 0; z-index: 100; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  transition: opacity .4s ease;
+}
+#ladebildschirm.weg { opacity: 0; pointer-events: none; }
+.lade-logo { font-size: 64px; }
+.lade-name { font-size: 24px; font-weight: 800; }
+.lade-claim { color: var(--gold); font-weight: 600; }
+.lade-balken { width: 180px; height: 8px; border-radius: 99px; background: var(--flaeche-3); overflow: hidden; margin-top: 14px; }
+.lade-fuellung { height: 100%; width: 40%; border-radius: 99px; background: linear-gradient(90deg, var(--akzent), var(--gold)); animation: laden 1s ease-in-out infinite alternate; }
+@keyframes laden { from { transform: translateX(-60%);} to { transform: translateX(220%);} }
+
+/* ---------- Kopf ---------- */
+#kopf {
+  position: sticky; top: 0; z-index: 20;
+  background: rgba(12,18,13,.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--rand);
+  padding: 12px 14px;
+}
+.kopf-zeile { display: flex; gap: 10px; align-items: stretch; max-width: 720px; margin: 0 auto; }
+.geld-box { flex: 1; background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche)); border: 1px solid var(--rand); border-radius: var(--radius); padding: 8px 14px; box-shadow: var(--schatten); }
+.geld-label { font-size: 12px; color: var(--gedaempft); font-weight: 600; }
+.geld-wert { font-size: 30px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1.15; transition: transform .15s ease; }
+.geld-wert.puls { transform: scale(1.04); }
+.engel-chip {
+  display: flex; align-items: center; gap: 8px;
+  background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche));
+  border: 1px solid var(--rand); border-radius: var(--radius); padding: 8px 12px; box-shadow: var(--schatten);
+  font-size: 14px; line-height: 1.25;
+}
+.engel-chip small { color: var(--gedaempft); }
+.engel-icon { font-size: 26px; }
+
+/* ---------- Grundgerüst ---------- */
+#app { max-width: 720px; margin: 0 auto; padding: 14px; }
+.ansicht { display: none; }
+.ansicht.aktiv { display: block; animation: einblenden .22s ease; }
+@keyframes einblenden { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: none;} }
+h2 { font-size: 22px; margin-bottom: 6px; }
+h3 { font-size: 17px; margin-bottom: 8px; }
+.erklaerung { color: var(--gedaempft); font-size: 14px; line-height: 1.45; margin-bottom: 12px; }
+.erklaerung.klein { font-size: 13px; }
+.fuss-hinweis { color: var(--gedaempft); font-size: 13px; text-align: center; margin: 16px 4px 4px; line-height: 1.45; }
+
+/* ---------- Kaufmenge ---------- */
+.mengen-zeile { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.mengen-label { color: var(--gedaempft); font-weight: 600; font-size: 14px; }
+.mengen-gruppe { display: flex; background: var(--flaeche); border: 1px solid var(--rand); border-radius: 99px; padding: 3px; gap: 3px; }
+.menge-knopf {
+  border: 0; background: transparent; color: var(--gedaempft); font-weight: 700; font-size: 15px;
+  padding: 8px 18px; border-radius: 99px; cursor: pointer; min-height: 40px;
+}
+.menge-knopf.aktiv { background: linear-gradient(180deg, var(--akzent), var(--akzent-tief)); color: #0c120d; }
+
+/* ---------- Betriebs-Karten ---------- */
+.betrieb-karte {
+  background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche));
+  border: 1px solid var(--rand); border-radius: var(--radius); box-shadow: var(--schatten);
+  padding: 14px; margin-bottom: 12px;
+}
+.betrieb-karte.vorschau { opacity: .55; filter: grayscale(.5); }
+.betrieb-kopf { display: flex; align-items: center; gap: 12px; }
+.betrieb-icon {
+  width: 58px; height: 58px; flex: 0 0 58px; border-radius: 16px;
+  background: var(--flaeche-3); border: 1px solid var(--rand);
+  display: flex; align-items: center; justify-content: center; font-size: 32px;
+}
+.betrieb-titel { flex: 1; min-width: 0; }
+.betrieb-name { font-size: 19px; font-weight: 800; }
+.betrieb-unter { color: var(--gedaempft); font-size: 13px; line-height: 1.35; }
+.anlagen-zahl { font-size: 34px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+.anlagen-label { font-size: 11px; color: var(--gedaempft); text-align: right; font-weight: 600; }
+.start-flaeche { cursor: pointer; border-radius: 12px; }
+.start-flaeche:active { transform: scale(.995); }
+.balken {
+  height: 26px; border-radius: 99px; background: #0a0f0a; border: 1px solid var(--rand);
+  overflow: hidden; position: relative; margin: 12px 0 10px;
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.5);
+}
+.balken-fuellung {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--akzent-tief), var(--akzent));
+  border-radius: 99px; transition: width .12s linear;
+}
+.balken-text {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7);
+  font-variant-numeric: tabular-nums;
+}
+.betrieb-fuss { display: flex; gap: 10px; align-items: center; }
+.leiter-badge { font-size: 12px; color: var(--gold); font-weight: 700; }
+.meilenstein-hinweis { font-size: 12px; color: var(--gedaempft); flex: 1; line-height: 1.3; }
+
+/* ---------- Knöpfe ---------- */
+.knopf {
+  border: 1px solid var(--rand); border-radius: 14px; cursor: pointer;
+  font-family: inherit; font-weight: 700; font-size: 15px; color: var(--text);
+  background: var(--flaeche-3); padding: 12px 16px; min-height: 48px;
+  transition: transform .1s ease, filter .15s ease, opacity .15s ease;
+}
+.knopf:active { transform: scale(.97); }
+.knopf.primaer { background: linear-gradient(180deg, var(--akzent), var(--akzent-tief)); color: #0c120d; border-color: transparent; box-shadow: var(--schatten); }
+.knopf.gold { background: linear-gradient(180deg, var(--gold), #c98f1f); color: #241a02; border-color: transparent; box-shadow: var(--schatten); }
+.knopf.sekundaer { background: var(--flaeche-2); }
+.knopf.gefahr { background: linear-gradient(180deg, #b03a34, #8c2b26); color: #fff; border-color: transparent; }
+.knopf.gross { width: 100%; font-size: 17px; }
+.knopf:disabled { opacity: .42; filter: grayscale(.6); cursor: not-allowed; transform: none; }
+.kauf-knopf { flex: 0 0 auto; min-width: 148px; }
+.kauf-knopf .kauf-preis { display: block; font-size: 13px; font-weight: 600; opacity: .85; }
+.knopf-reihe { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.knopf-reihe .knopf { flex: 1; }
+
+/* ---------- Listen-Karten (Leiter/Upgrades/…) ---------- */
+.karte {
+  background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche));
+  border: 1px solid var(--rand); border-radius: var(--radius); box-shadow: var(--schatten);
+  padding: 14px; margin-bottom: 12px;
+}
+.karte.ausgegraut { opacity: .55; }
+.karte-zeile { display: flex; gap: 12px; align-items: center; }
+.portraet {
+  width: 54px; height: 54px; flex: 0 0 54px; border-radius: 50%;
+  background: var(--flaeche-3); border: 2px solid var(--gold);
+  display: flex; align-items: center; justify-content: center; font-size: 28px;
+}
+.karte-haupt { flex: 1; min-width: 0; }
+.karte-name { font-size: 17px; font-weight: 800; }
+.karte-unter { color: var(--gedaempft); font-size: 13px; line-height: 1.4; }
+.status-ok { color: var(--akzent); font-weight: 800; }
+.preis-zeile { margin-top: 10px; display: flex; gap: 10px; align-items: center; }
+.preis-zeile .knopf { flex: 1; }
+.sperr-hinweis { color: var(--gold); font-size: 13px; font-weight: 600; }
+
+/* Statistik */
+.stat-gitter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.stat-punkt { background: var(--flaeche); border: 1px solid var(--rand); border-radius: 12px; padding: 10px 12px; }
+.stat-punkt .wert { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat-punkt .name { font-size: 12px; color: var(--gedaempft); font-weight: 600; }
+textarea {
+  width: 100%; background: #0a0f0a; color: var(--text); border: 1px solid var(--rand);
+  border-radius: 12px; padding: 10px; font-family: ui-monospace, monospace; font-size: 12px; min-height: 48px;
+}
+.schalter-zeile { display: flex; justify-content: space-between; align-items: center; font-weight: 600; min-height: 44px; }
+.schalter-zeile input { width: 26px; height: 26px; accent-color: var(--akzent-tief); }
+.anleitung { line-height: 1.7; font-size: 14px; color: var(--text); }
+.gefahr-zone { border-color: #6e2a26; }
+
+/* Engel */
+.engel-gross { text-align: center; padding: 10px 0 4px; }
+.engel-gross .zahl { font-size: 52px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+.engel-gross .label { color: var(--gedaempft); font-weight: 600; }
+.fortschritt-mini { height: 12px; border-radius: 99px; background: #0a0f0a; border: 1px solid var(--rand); overflow: hidden; margin: 10px 0 6px; }
+.fortschritt-mini > div { height: 100%; background: linear-gradient(90deg, var(--gold), #c98f1f); width: 0%; transition: width .3s ease; }
+.liste-plain { list-style: none; line-height: 1.6; font-size: 14px; }
+.liste-plain li::before { content: '• '; color: var(--akzent); font-weight: 800; }
+
+/* ---------- Overlay / Toast ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 60; background: rgba(4,8,5,.72);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.overlay.versteckt { display: none; }
+.overlay-karte {
+  background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche));
+  border: 1px solid var(--gold); border-radius: 22px; box-shadow: var(--schatten);
+  padding: 24px; max-width: 420px; width: 100%; text-align: center;
+}
+.overlay-icon { font-size: 52px; }
+.overlay-karte h3 { font-size: 22px; margin: 8px 0; }
+.overlay-karte p { color: var(--gedaempft); line-height: 1.55; margin-bottom: 18px; }
+.overlay-karte p b { color: var(--gold); }
+
+#toast {
+  position: fixed; left: 50%; bottom: 104px; transform: translateX(-50%) translateY(20px);
+  background: var(--flaeche-3); color: var(--text); border: 1px solid var(--rand);
+  padding: 11px 18px; border-radius: 99px; font-weight: 700; font-size: 14px;
+  opacity: 0; pointer-events: none; transition: all .25s ease; z-index: 70; max-width: 92vw; text-align: center;
+  box-shadow: var(--schatten);
+}
+#toast.sichtbar { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---------- Navigation ---------- */
+#navi {
+  position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 30;
+  max-width: 700px; margin: 0 auto;
+  display: flex; gap: 2px; padding: 6px;
+  background: rgba(22,33,26,.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--rand); border-radius: 24px; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+}
+.nav-knopf {
+  flex: 1; border: 0; background: transparent; color: var(--gedaempft); cursor: pointer;
+  font-family: inherit; font-size: 11px; font-weight: 700;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 2px; border-radius: 17px; min-height: 52px;
+}
+.nav-icon { font-size: 21px; }
+.nav-knopf.aktiv { background: linear-gradient(180deg, var(--flaeche-3), var(--flaeche-2)); color: var(--text); box-shadow: inset 0 0 0 1px var(--rand); }
+.nav-knopf.aktiv .nav-icon { transform: scale(1.15); }
+
+@media (max-width: 380px) {
+  .geld-wert { font-size: 25px; }
+  .anlagen-zahl { font-size: 28px; }
+  .kauf-knopf { min-width: 128px; }
+  .nav-knopf { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .01s !important; transition-duration: .01s !important; }
+}
