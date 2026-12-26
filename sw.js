@@ -1,4 +1,4 @@
-const CACHE = 'chantis-hofkapitalist-v3';
+const CACHE = 'chantis-hofkapitalist-v4';
 const DATEIEN = [
   './',
   'index.html',

@@ -7,12 +7,21 @@
    v3 (26.12.2026): 12 Gewinn-Stufen + 3 Tempo-Stufen je Betrieb, 14 globale
    Upgrades (darunter Engel-Wirkung gegen Geld), 15 Engel-Upgrades,
    Meilensteine bis 1.000 Anlagen, mehr Spezial-Meilensteine und eine
-   deutlich großzügigere Engel-Formel (siehe Eichung unten). */
+   deutlich großzügigere Engel-Formel (siehe Eichung unten).
+   v4 (26.12.2026, Chanties Zusatz-Wunsch): Alle Upgrade-Leitern VERZEHNFACHT
+   (120 Gewinn- + 30 Tempo-Stufen je Betrieb, 140 globale, 150 Engel-Upgrades) –
+   die Stufen über den handgebauten v3-Leitern hinaus werden prozedural nach
+   denselben Mustern erzeugt (Preise ×5- bzw. ×50-Raster, Gewinn ×3, ab v4
+   jede 5. fortgesetzte Stufe ×7, Tempo ×2). Dazu Max-Level: höchstens
+   99.999 Anlagen je Betrieb. */
 'use strict';
 
 /* ---------- Konstanten ---------- */
 
 const PREIS_FAKTOR = 1.15;
+
+/* Max-Level (v4): höchstens 99.999 Anlagen je Betrieb – hartes Kauf-Cap. */
+const MAX_ANLAGEN = 99999;
 
 const BETRIEBE = [
   { name: 'Eierstand',          icon: '🥚', basisPreis: 4,           basisErtrag: 1,         basisDauer: 1 },
@@ -73,13 +82,36 @@ const GLOBAL_SPEZIAL = [
   { schwelle: 66666, gewinn: 6, tempo: 1, name: 'Fernziel 66.666!' }
 ];
 
-/* Betriebs-Gewinn-Upgrades: 12 Stufen, frei bei 10 / 25 / 50 / 100 / 200 / 300 /
-   400 / 500 / 600 / 700 / 800 / 1.000 Anlagen. Effekt je Stufe Gewinn ×3,
-   die Stufen bei 500 und 1.000 Anlagen geben Gewinn ×7.
-   Preis = Basis-Preis des Betriebs × Faktor (Leiter ×5 je Stufe). */
-const UPGRADE_SCHWELLEN = [10, 25, 50, 100, 200, 300, 400, 500, 600, 700, 800, 1000];
-const UPGRADE_PREIS_FAKTOREN = [10, 50, 250, 1250, 6250, 31250, 156250, 781250, 3906250, 19531250, 97656250, 488281250];
-const UPGRADE_FAKTOREN = [3, 3, 3, 3, 3, 3, 3, 7, 3, 3, 3, 7];
+/* Betriebs-Gewinn-Upgrades: v3 handgebaut 12 Stufen, in v4 prozedural auf
+   120 Stufen verlängert. Die ersten 12 Schwellen sind die v3-Werte
+   (10 / 25 / 50 / 100 / 200 / 300 / 400 / 500 / 600 / 700 / 800 / 1.000 –
+   Migration!), danach geometrisch fortgesetzt bis höchstens MAX_ANLAGEN.
+   Effekt: Stufen 1–12 wie in v3 (×3, bei 500 und 1.000 Anlagen ×7),
+   fortgesetzte Stufen ×3, jede 5. Stufe (15, 20, 25, …) ×7.
+   Preis = Basis-Preis × 10 × 5^Stufenindex (das v3-Raster, exakt fortgesetzt). */
+const UPGRADE_SCHWELLEN_BASIS = [10, 25, 50, 100, 200, 300, 400, 500, 600, 700, 800, 1000];
+const UPGRADE_FAKTOREN_BASIS = [3, 3, 3, 3, 3, 3, 3, 7, 3, 3, 3, 7];
+const UPGRADE_STUFEN_GESAMT = 120;
+function schwellenFortsetzen(basis, anzahl) {
+  const liste = basis.slice();
+  const start = liste[liste.length - 1];
+  const schritte = anzahl - liste.length;
+  const ratio = Math.pow(MAX_ANLAGEN / start, 1 / schritte);
+  for (let k = 1; k <= schritte; k++) {
+    let t = Math.round(start * Math.pow(ratio, k));
+    if (t <= liste[liste.length - 1]) t = liste[liste.length - 1] + 1;
+    if (t > MAX_ANLAGEN) t = MAX_ANLAGEN;
+    liste.push(t);
+  }
+  return liste;
+}
+const UPGRADE_SCHWELLEN = schwellenFortsetzen(UPGRADE_SCHWELLEN_BASIS, UPGRADE_STUFEN_GESAMT);
+const UPGRADE_FAKTOREN = (() => {
+  const f = UPGRADE_FAKTOREN_BASIS.slice();
+  for (let j = f.length; j < UPGRADE_STUFEN_GESAMT; j++) f.push((j + 1) % 5 === 0 ? 7 : 3);
+  return f;
+})();
+function upgradePreisFaktor(j) { return 10 * Math.pow(5, j); }
 const UPGRADE_NAMEN = [
   ['Gute Legehennen', 'Sonnengereifte Tomaten', 'Goldene Weizengarben', 'Süßer Silomais', 'Glückliche Kühe', 'Blütenhonig-Linie', 'Edle Rebsorten', 'Frische Vollmilch-Linie', 'Präzisions-Traktoren', 'Eigene Vertriebsflotte'],
   ['Doppelter Legeplatz', 'Marktstand XL', 'Mähdrescher-Flotte', 'Bewässerungsanlage', 'Melkroboter', 'Imker-Team', 'Keller-Ausbau', 'Käserei-Anbau', 'Montageband II', 'Regionale Filialen'],
@@ -95,21 +127,40 @@ const UPGRADE_NAMEN = [
   ['Weltmarke Frühstücksei Plus', 'Gemüse-Weltimperium', 'Weizen-Weltmonopol', 'Mais-Weltimperium', 'Rinder-Weltverband', 'Honig-Weltmonopol', 'Wein-Weltlegende', 'Milch-Weltkonzern', 'Traktor-Weltimperium', 'Agrar-Galaxie-Konzern']
 ];
 
-/* Betriebs-Tempo-Upgrades (Geld): 3 Stufen je Betrieb, Tempo ×2 je Stufe,
-   frei bei 50 / 200 / 500 Anlagen, Preis = Basis × 500 / 25.000 / 1.250.000. */
-const TEMPO_UPGRADE_SCHWELLEN = [50, 200, 500];
-const TEMPO_UPGRADE_PREIS_FAKTOREN = [500, 25000, 1250000];
+/* Name einer Gewinn-Stufe: Stufen 1–12 haben eigene Namen (UPGRADE_NAMEN),
+   fortgesetzte Stufen heißen ehrlich-systematisch „Ausbaustufe N“. */
+function upgradeName(i, j) {
+  if (j < UPGRADE_NAMEN.length) return UPGRADE_NAMEN[j][i];
+  return 'Ausbaustufe ' + (j + 1);
+}
+
+/* Betriebs-Tempo-Upgrades (Geld): v3 handgebaut 3 Stufen, in v4 prozedural
+   auf 30 Stufen verlängert. Erste Schwellen 50 / 200 / 500 (Migration!),
+   danach geometrisch bis höchstens MAX_ANLAGEN. Effekt Tempo ×2 je Stufe.
+   Preis = Basis × 500 × 50^Stufenindex (das v3-Raster, exakt fortgesetzt). */
+const TEMPO_UPGRADE_SCHWELLEN_BASIS = [50, 200, 500];
+const TEMPO_UPGRADE_STUFEN_GESAMT = 30;
+const TEMPO_UPGRADE_SCHWELLEN = schwellenFortsetzen(TEMPO_UPGRADE_SCHWELLEN_BASIS, TEMPO_UPGRADE_STUFEN_GESAMT);
+function tempoUpgradePreisFaktor(j) { return 500 * Math.pow(50, j); }
 const TEMPO_UPGRADE_NAMEN = [
   ['Schnelle Sammelrunde', 'Gemüse-Blitzernte', 'Express-Aussaat', 'Turbo-Bewässerung', 'Melk-Express', 'Imker-Sprintteam', 'Lese-Blitztrupp', 'Abfüll-Turbo', 'Fließband-Tempo Plus', 'Express-Vertriebswege'],
   ['Förderband-System', 'Kühllogistik-Blitz', 'Dresch-Express', 'Ernte-Rennteam', 'Weide-Shuttle', 'Schleuder-Turbo', 'Keller-Expresslift', 'Tankwagen-Flotte', 'Roboter-Fließband', 'Fracht-Drehkreuz'],
   ['Vollautomatische Sammellinie', 'Hochgeschwindigkeits-Logistik', 'Ernte-Flugexpress', 'Mais-Expresswerk', 'Melkroboter-Flotte', 'Bienen-Expressnetz', 'Wein-Expresskeller', 'Milch-Expresspipeline', 'Fertigungs-Überholspur', 'Welt-Expressnetz']
 ];
 
+function tempoUpgradeName(i, j) {
+  if (j < TEMPO_UPGRADE_NAMEN.length) return TEMPO_UPGRADE_NAMEN[j][i];
+  return 'Tempo-Ausbaustufe ' + (j + 1);
+}
+
 /* Globale Upgrades (Geld), frei bei so vielen Anlagen insgesamt.
    art 'gewinn': Ertrag aller Betriebe ×3 · art 'tempo': Tempo aller Betriebe ×2 ·
    art 'engel': +bonus Gewinn je aktivem Hof-Engel (wie in der Vorlage).
-   Die ersten 6 Einträge sind die v2-Upgrades (Reihenfolge = Migration!). */
-const GLOBAL_UPGRADES = [
+   Die ersten 14 Einträge sind die v3-Upgrades (Reihenfolge = Migration!),
+   in v4 prozedural auf 140 fortgesetzt: Schwellen geometrisch bis
+   höchstens 950.000 (rechnerisch möglich: 10 Betriebe × 99.999 = 999.990),
+   Arten im Wechsel Gewinn/Gewinn/Tempo/Engel, Preise im ×60-Raster je Art. */
+const GLOBAL_UPGRADES_BASIS = [
   { name: 'Starke Gemeinschaft',       schwelle: 25,    preis: 500000,             art: 'gewinn' },
   { name: 'Genossenschafts-Netz',      schwelle: 100,   preis: 50000000,           art: 'gewinn' },
   { name: 'Agrar-Holding',             schwelle: 250,   preis: 5000000000,         art: 'gewinn' },
@@ -125,6 +176,34 @@ const GLOBAL_UPGRADES = [
   { name: 'Engelchor',                 schwelle: 2000,  preis: 5e16,               art: 'engel', bonus: 0.01 },
   { name: 'Himmelskasse',              schwelle: 7500,  preis: 5e20,               art: 'engel', bonus: 0.02 }
 ];
+const GLOBAL_STUFEN_GESAMT = 140;
+const GLOBAL_MAX_SCHWELLE = 950000; /* ≤ 10 × MAX_ANLAGEN (999.990) */
+const GLOBAL_UPGRADES = (() => {
+  const liste = GLOBAL_UPGRADES_BASIS.slice();
+  const start = Math.max(...liste.map(g => g.schwelle)); /* 10.000 */
+  const schritte = GLOBAL_STUFEN_GESAMT - liste.length;
+  const ratio = Math.pow(GLOBAL_MAX_SCHWELLE / start, 1 / schritte);
+  const zaehler = { gewinn: 0, tempo: 0, engel: 0 };
+  const basisPreis = { gewinn: 5e21, tempo: 5e18, engel: 5e20 };
+  const namen = { gewinn: 'Genossenschafts-Ausbau', tempo: 'Logistik-Ausbau', engel: 'Engelwerk' };
+  const artenMuster = ['gewinn', 'gewinn', 'tempo', 'engel'];
+  for (let k = 1; k <= schritte; k++) {
+    let t = Math.round(start * Math.pow(ratio, k));
+    if (t <= liste[liste.length - 1].schwelle) t = liste[liste.length - 1].schwelle + 1;
+    if (t > GLOBAL_MAX_SCHWELLE) t = GLOBAL_MAX_SCHWELLE;
+    const art = artenMuster[(k - 1) % artenMuster.length];
+    zaehler[art] += 1;
+    const eintrag = {
+      name: namen[art] + ' ' + (liste.length + 1),
+      schwelle: t,
+      preis: basisPreis[art] * Math.pow(60, zaehler[art]),
+      art
+    };
+    if (art === 'engel') eintrag.bonus = (zaehler.engel % 5 === 0) ? 0.02 : 0.01;
+    liste.push(eintrag);
+  }
+  return liste;
+})();
 function globalUpgradeText(g) {
   if (g.art === 'tempo') return 'Tempo aller Betriebe ×2';
   if (g.art === 'engel') return '+' + Math.round(g.bonus * 100) + ' % Gewinn je aktivem Hof-Engel';
@@ -149,8 +228,12 @@ const ENGEL_BONUS_PRO = 0.02; /* +2 % Ertrag je aktivem Engel (Basis-Stufe) */
    effekt.engelSatz: Stufen-Logik – der höchste gekaufte Satz gilt (nicht additiv):
    2 % Basis, 4 % Verstärker, 6 % Buchhaltung, 8 % Aureole, 10 % Himmelsthron.
    Dazu kommen die Engel-Wirkungs-Boni aus den globalen Geld-Upgrades additiv obendrauf.
-   effekt.betrieb: wirkt nur auf diesen Betrieb (Gewinn ×5). */
-const ENGEL_UPGRADES = [
+   effekt.betrieb: wirkt nur auf diesen Betrieb (Gewinn ×5).
+   Die ersten 15 Einträge sind die handgebauten v3-Upgrades (IDs = Migration!),
+   in v4 prozedural auf 150 fortgesetzt (Muster: Gewinn ×3, Tempo ×2,
+   Betriebs-×5 im Wechsel der Betriebe, Engel-Satz-Stufen bis +40 %;
+   Preise im ×1,32-Raster ab 2.500 Engeln). */
+const ENGEL_UPGRADES_BASIS = [
   { id: 'giesskanne',  name: 'Goldene Gießkanne',     icon: '🌟', preis: 10,   text: 'Alle Gewinne ×3', effekt: { gewinn: 3 } },
   { id: 'turbo',       name: 'Turbo-Dünger',          icon: '⚡', preis: 25,   text: 'Alle Tempos ×2 – jeder Zyklus dauert nur halb so lang', effekt: { tempo: 2 } },
   { id: 'verstaerker', name: 'Engel-Verstärker',      icon: '✨', preis: 50,   text: 'Jeder aktive Engel gibt +4 % statt +2 %', effekt: { engelSatz: 0.04 } },
@@ -167,12 +250,35 @@ const ENGEL_UPGRADES = [
   { id: 'regenbogen',  name: 'Regenbogen-Brücke',     icon: '🌈', preis: 1500, text: 'Alle Gewinne ×3', effekt: { gewinn: 3 } },
   { id: 'thron',       name: 'Himmelsthron',          icon: '👑', preis: 2500, text: 'Jeder aktive Engel gibt +10 % statt +2 % (ersetzt schwächere Engel-Sätze, nicht zusätzlich)', effekt: { engelSatz: 0.10 } }
 ];
+const ENGEL_STUFEN_GESAMT = 150;
+const ENGEL_UPGRADES = (() => {
+  const liste = ENGEL_UPGRADES_BASIS.slice();
+  const ikonen = ['🌟', '⚡', '✨', '🚜', '☁️', '🌈', '😇', '👑'];
+  for (let m = 1; liste.length < ENGEL_STUFEN_GESAMT; m++) {
+    const nr = liste.length + 1;
+    const preis = Math.round(2500 * Math.pow(1.32, m));
+    const icon = ikonen[(m - 1) % ikonen.length];
+    const art = (m - 1) % 4;
+    if (art === 0) {
+      liste.push({ id: 'werk-' + m, name: 'Engelwerk ' + nr, icon, preis, text: 'Alle Gewinne ×3', effekt: { gewinn: 3 } });
+    } else if (art === 1) {
+      liste.push({ id: 'werk-' + m, name: 'Engelwerk ' + nr, icon, preis, text: 'Alle Tempos ×2 – jeder Zyklus dauert nur halb so lang', effekt: { tempo: 2 } });
+    } else if (art === 2) {
+      const b = (m - 1) % BETRIEBE.length;
+      liste.push({ id: 'werk-' + m, name: 'Engelwerk ' + nr, icon, preis, text: BETRIEBE[b].name + ': Gewinne ×5', effekt: { betrieb: b, gewinn: 5 } });
+    } else {
+      const satz = Math.min(0.40, 0.12 + 0.02 * Math.floor((m - 1) / 4));
+      liste.push({ id: 'werk-' + m, name: 'Engelwerk ' + nr, icon, preis, text: 'Jeder aktive Engel gibt +' + Math.round(satz * 100) + ' % statt +2 % (ersetzt schwächere Engel-Sätze, nicht zusätzlich)', effekt: { engelSatz: satz } });
+    }
+  }
+  return liste;
+})();
 
 /* ---------- Spielstand ---------- */
 
 function neuerSpielstand() {
   return {
-    version: 3,
+    version: 4,
     geld: BETRIEBE[0].basisPreis, /* genug für die erste Anlage */
     lebenszeitRunde: 0,            /* Verdienst seit der letzten Übergabe */
     lebenszeitGesamt: 0,           /* Verdienst aller Zeiten (Statistik) */
@@ -233,7 +339,7 @@ function spielstandSicher(ro) {
   if (ro.engelUpgrades && typeof ro.engelUpgrades === 'object') {
     ENGEL_UPGRADES.forEach(eu => { s.engelUpgrades[eu.id] = !!ro.engelUpgrades[eu.id]; });
   }
-  s.version = 3;
+  s.version = 4;
   if ([1, 10, 100].includes(ro.kaufMenge)) s.kaufMenge = ro.kaufMenge;
   if (ro.einstellungen && typeof ro.einstellungen === 'object') {
     s.einstellungen.sound = ro.einstellungen.sound !== false;
@@ -385,6 +491,10 @@ function maxKaufbar(i, anlagen, geld, obergrenze) {
 
 function kaufen(s, i, menge) {
   if (!betriebEntdeckt(s, i) || menge < 1) return false;
+  /* Max-Level: höchstens MAX_ANLAGEN Anlagen je Betrieb – Menge wird gedeckelt. */
+  const rest = MAX_ANLAGEN - s.betriebe[i].anlagen;
+  if (rest <= 0) return false;
+  menge = Math.min(menge, rest);
   const preis = kaufPreis(i, s.betriebe[i].anlagen, menge);
   if (s.geld < preis) return false;
   s.geld -= preis;
@@ -406,7 +516,7 @@ function leiterKaufen(s, i) {
 function upgradeVerfuegbar(s, i, j) {
   return !s.upgrades[i][j] && s.betriebe[i].anlagen >= UPGRADE_SCHWELLEN[j];
 }
-function upgradePreis(i, j) { return BETRIEBE[i].basisPreis * UPGRADE_PREIS_FAKTOREN[j]; }
+function upgradePreis(i, j) { return BETRIEBE[i].basisPreis * upgradePreisFaktor(j); }
 function upgradeKaufen(s, i, j) {
   if (!upgradeVerfuegbar(s, i, j)) return false;
   const p = upgradePreis(i, j);
@@ -419,7 +529,7 @@ function upgradeKaufen(s, i, j) {
 function tempoUpgradeVerfuegbar(s, i, j) {
   return !s.tempoUpgrades[i][j] && s.betriebe[i].anlagen >= TEMPO_UPGRADE_SCHWELLEN[j];
 }
-function tempoUpgradePreis(i, j) { return BETRIEBE[i].basisPreis * TEMPO_UPGRADE_PREIS_FAKTOREN[j]; }
+function tempoUpgradePreis(i, j) { return BETRIEBE[i].basisPreis * tempoUpgradePreisFaktor(j); }
 function tempoUpgradeKaufen(s, i, j) {
   if (!tempoUpgradeVerfuegbar(s, i, j)) return false;
   const p = tempoUpgradePreis(i, j);
@@ -608,10 +718,10 @@ function formatDauer(sek) {
 /* ---------- Exporte ---------- */
 
 const API = {
-  PREIS_FAKTOR, BETRIEBE, LEITER, MEILENSTEINE, MEILENSTEIN_ARTEN, meilensteinArt,
+  PREIS_FAKTOR, MAX_ANLAGEN, BETRIEBE, LEITER, MEILENSTEINE, MEILENSTEIN_ARTEN, meilensteinArt,
   SPEZIAL_MEILENSTEINE, GLOBAL_SPEZIAL,
-  UPGRADE_SCHWELLEN, UPGRADE_PREIS_FAKTOREN, UPGRADE_FAKTOREN,
-  TEMPO_UPGRADE_SCHWELLEN, TEMPO_UPGRADE_PREIS_FAKTOREN, TEMPO_UPGRADE_NAMEN,
+  UPGRADE_SCHWELLEN, UPGRADE_FAKTOREN, upgradePreisFaktor, upgradeName,
+  TEMPO_UPGRADE_SCHWELLEN, tempoUpgradePreisFaktor, tempoUpgradeName, TEMPO_UPGRADE_NAMEN,
   UPGRADE_NAMEN, GLOBAL_UPGRADES, globalUpgradeText, ENGEL_NENNER, ENGEL_BONUS_PRO, ENGEL_UPGRADES,
   neuerSpielstand, spielstandSicher, engelFaktor, engelBonusPro, engelSatzStufe, engelWirkungGeld,
   meilensteineErreicht, meilensteineNachArt, naechsterMeilenstein,
