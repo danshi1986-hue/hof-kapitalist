@@ -1,6 +1,6 @@
 /* RELEASE-REGEL: Bei jeder neuen Version alle drei Werte gemeinsam heben:
    (1) VERSION-Konstante in app.js, (2) Datei version.json, (3) dieser Cache-Name. */
-const CACHE = 'chantis-hofkapitalist-v4.3';
+const CACHE = 'chantis-hofkapitalist-v4.4';
 const DATEIEN = [
   './',
   'index.html',

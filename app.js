@@ -9,7 +9,7 @@ const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
    RELEASE-REGEL: Bei jeder neuen Version alle drei Werte gemeinsam heben:
    (1) diese VERSION-Konstante, (2) die Datei version.json, (3) den Cache-Namen in sw.js.
    Die Tests gleichen die drei Werte gegeneinander ab. */
-const VERSION = '4.3';
+const VERSION = '4.4';
 
 let stand = null;
 let ansicht = 'betriebe';
@@ -200,7 +200,7 @@ function renderBetriebe() {
         '<div class="betrieb-kopf"><div class="betrieb-icon">' + b.icon + '</div>' +
         '<div class="betrieb-titel"><div class="betrieb-name">' + esc(b.name) + '</div>' +
         '<div class="betrieb-unter">' + HK.formatGeld(HK.ertragProZyklus(stand, i)) + ' pro Zyklus · ' + HK.formatDauer(HK.dauerSekunden(stand, i)) +
-        (stand.leiter[i] ? '<br><span class="leiter-badge">🧑‍🌾 Leiter ' + esc(HK.LEITER[i].name) + ' – läuft automatisch</span>' : '') +
+        (stand.leiter[i] ? '<br><span class="leiter-badge">🧑‍🌾 Leiter ' + esc(HK.LEITER[i].name) + ' · Stufe ' + HK.leiterStufe(stand, i) + ' – läuft automatisch</span>' : '') +
         '</div></div>' +
         '<div><div class="anlagen-zahl" data-anlagen>' + anlagen + '</div><div class="anlagen-label">Anlagen · max. ' + HK.formatZahl(HK.MAX_ANLAGEN) + '</div></div></div>' +
         '<div class="balken"><div class="balken-fuellung" data-balken></div><div class="balken-text" data-balkentext>' +
@@ -239,9 +239,45 @@ function renderBetriebe() {
 }
 
 /* ---------- Rendern: Leiter ---------- */
+function prozentAnzeige(x) { return (Math.round(x * 10) / 10).toLocaleString('de-DE') + ' %'; }
 function renderLeiter() {
   const liste = $('leiterListe');
   liste.innerHTML = '';
+  /* Sammel-Knopf (v4.4): alle leistbaren Leiter-Stufen auf einmal aufwerten,
+     günstigste Stufe zuerst. Anzahl steht mit auf dem Knopf. */
+  const kaufbarStufen = HK.kaufbareLeiterStufen(stand);
+  const lz = HK.leiterUpgradesZaehler(stand);
+  const sk = document.createElement('div');
+  sk.className = 'karte';
+  sk.innerHTML = '<button id="alleLeiterKnopf" class="knopf gold gross"' + (kaufbarStufen.anzahl < 1 ? ' disabled' : '') + '>⚡ Alle Leiter verbessern' + (kaufbarStufen.anzahl > 0 ? ' (' + kaufbarStufen.anzahl + ')' : '') + '</button>' +
+    '<p class="erklaerung klein" style="margin:8px 0 0">Wertet alle deine Leiter auf einmal auf – günstigste Stufe zuerst. Jede Stufe gibt ihrem Betrieb <b>+' + prozentAnzeige(HK.leiterGewinnSchritt(stand) * 100) + ' Gewinn</b>, jede 5. Stufe zusätzlich <b>+' + prozentAnzeige(HK.leiterTempoSchritt(stand) * 100) + ' Tempo</b>. Max-Stufe: ' + HK.LEITER_MAX_STUFE + '.</p>' +
+    '<p class="erklaerung klein" style="margin:6px 0 0">🧑‍🌾 Leiter-Upgrades: <b style="color:var(--gold)">' + lz.gekauft + ' von ' + lz.gesamt + '</b> gekauft (30 Leiter-Upgrades + 3 Team-Upgrades unten).</p>';
+  liste.appendChild(sk);
+  const alleLeiterEl = sk.querySelector('#alleLeiterKnopf');
+  if (alleLeiterEl) alleLeiterEl.addEventListener('click', () => {
+    const erg = HK.alleLeiterStufenKaufen(stand);
+    if (erg.anzahl > 0) {
+      tonKauf();
+      toast('⚡ ' + erg.anzahl + ' Leiter-Stufen gekauft für ' + HK.formatGeld(erg.gesamtPreis) + '!', true);
+      sichern(); renderAlle();
+    }
+  });
+  /* Globale Leiter-Upgrades (eigene Karte) */
+  const eingestellt = HK.eingestellteLeiter(stand);
+  const gk = document.createElement('div');
+  gk.className = 'karte';
+  let gh = '<h3>🎓 Team-Upgrades für alle Leiter <small style="color:var(--gedaempft)">(' + eingestellt + ' von ' + HK.BETRIEBE.length + ' Leitern eingestellt)</small></h3>';
+  HK.LEITER_GLOBAL_UPGRADES.forEach(g => {
+    const gekauft = HK.leiterGlobalGekauft(stand, g.id);
+    const frei = HK.leiterGlobalVerfuegbar(stand, g.id);
+    gh += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(g.name) + '</div>' +
+      '<div class="karte-unter">' + esc(g.text) + ' · braucht ' + g.minLeiter + ' eingestellte Leiter' + (eingestellt < g.minLeiter ? ' (du hast ' + eingestellt + ')' : '') + '</div></div>' +
+      (gekauft ? '<div class="status-ok">✅ Gekauft</div>' :
+        '<button class="knopf gold" data-lgupgrade="' + g.id + '"' + (!frei || stand.geld < g.preis ? ' disabled' : '') + '>' + HK.formatGeld(g.preis) + '</button>') + '</div>';
+  });
+  gk.innerHTML = gh;
+  liste.appendChild(gk);
+  /* Einzelne Leiter */
   HK.BETRIEBE.forEach((b, i) => {
     const hat = stand.leiter[i];
     const anlagen = stand.betriebe[i].anlagen;
@@ -253,9 +289,43 @@ function renderLeiter() {
       '<div class="karte-unter">Leiter für: ' + b.icon + ' ' + esc(b.name) + '<br>Startet den Betrieb nach jedem Zyklus automatisch neu – auch offline.</div></div>' +
       (hat ? '<div class="status-ok">✅ Eingestellt</div>' : '') + '</div>';
     if (!hat) {
+      const preis = HK.leiterEinstellPreis(stand, i);
       html += '<div class="preis-zeile"><button class="knopf gold" data-leiter="' + i + '"' +
-        (anlagen < 1 || stand.geld < HK.LEITER[i].preis ? ' disabled' : '') + '>Einstellen für ' + HK.formatGeld(HK.LEITER[i].preis) + '</button></div>';
+        (anlagen < 1 || stand.geld < preis ? ' disabled' : '') + '>Einstellen für ' + HK.formatGeld(preis) + '</button></div>';
+      if (HK.leiterGlobalGekauft(stand, 'personalrabatt')) html += '<div class="karte-unter" style="padding-top:4px">🎓 Personalrabatt aktiv: −25 % auf den Einstellpreis</div>';
       if (anlagen < 1) html += '<div class="sperr-hinweis">🔒 Braucht mindestens 1 Anlage beim ' + esc(b.name) + '</div>';
+    } else {
+      const stufe = HK.leiterStufe(stand, i);
+      const gPlus = (HK.leiterGewinnFaktor(stand, i) - 1) * 100;
+      const tPlus = (HK.leiterTempoFaktor(stand, i) - 1) * 100;
+      html += '<div class="karte-unter" style="padding-top:6px">📈 <b>Stufe ' + stufe + ' von ' + HK.LEITER_MAX_STUFE + '</b>' +
+        (gPlus > 0 || tPlus > 0
+          ? ' · Aktuell: <b style="color:var(--gold)">Gewinn +' + prozentAnzeige(gPlus) + '</b> · <b style="color:var(--gold)">Tempo +' + prozentAnzeige(tPlus) + '</b> für ' + esc(b.name)
+          : ' · Stufe 1 gibt noch keinen Zusatz-Bonus – aufwerten lohnt sich!') + '</div>';
+      if (stufe < HK.LEITER_MAX_STUFE) {
+        const preis = HK.leiterStufenPreis(stand, i);
+        const naechste = stufe + 1;
+        let effekt = 'Gewinn +' + prozentAnzeige(HK.leiterGewinnSchritt(stand) * 100);
+        if (naechste % 5 === 0) effekt += ' und Tempo +' + prozentAnzeige(HK.leiterTempoSchritt(stand) * 100);
+        html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">⬆️ Stufe ' + naechste + '</div>' +
+          '<div class="karte-unter">' + effekt + ' für ' + esc(b.name) + '</div></div>' +
+          '<button class="knopf primaer" data-lstufe="' + i + '"' + (stand.geld < preis ? ' disabled' : '') + '>' + HK.formatGeld(preis) + '</button></div>';
+      } else {
+        html += '<div class="karte-unter" style="padding-top:6px">⭐ <b>Max-Stufe ' + HK.LEITER_MAX_STUFE + ' erreicht!</b></div>';
+      }
+      /* Die 3 eigenen Upgrades dieses Leiters */
+      HK.LEITER_UPGRADE_ARTEN.forEach((art, a) => {
+        const gekauft = HK.leiterUpgradeGekauft(stand, i, a);
+        const frei = HK.leiterUpgradeVerfuegbar(stand, i, a);
+        const preis = HK.leiterUpgradePreis(i, a);
+        html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(HK.leiterUpgradeName(i, a)) + '</div>' +
+          '<div class="karte-unter">' + esc(HK.leiterUpgradeText(a)) + '</div></div>' +
+          (gekauft ? '<div class="status-ok">✅ Gekauft</div>' :
+            '<button class="knopf primaer" data-lupgrade="' + i + ':' + a + '"' + (!frei || stand.geld < preis ? ' disabled' : '') + '>' + HK.formatGeld(preis) + '</button>') + '</div>';
+        if (!gekauft && !frei && stufe < art.stufeMin) {
+          html += '<div class="sperr-hinweis">🔒 Braucht Leiter-Stufe ' + art.stufeMin + ' (aktuell: ' + stufe + ')</div>';
+        }
+      });
     }
     karte.innerHTML = html;
     liste.appendChild(karte);
@@ -264,6 +334,25 @@ function renderLeiter() {
     el.addEventListener('click', () => {
       const i = Number(el.getAttribute('data-leiter'));
       if (HK.leiterKaufen(stand, i)) { tonKauf(); toast('🧑‍🌾 ' + HK.LEITER[i].name + ' eingestellt!'); sichern(); renderAlle(); }
+    });
+  });
+  liste.querySelectorAll('[data-lstufe]').forEach(el => {
+    el.addEventListener('click', () => {
+      const i = Number(el.getAttribute('data-lstufe'));
+      if (HK.leiterStufeKaufen(stand, i)) { tonKauf(); toast('📈 ' + HK.LEITER[i].name + ' ist jetzt Stufe ' + HK.leiterStufe(stand, i) + '!'); sichern(); renderAlle(); }
+    });
+  });
+  liste.querySelectorAll('[data-lupgrade]').forEach(el => {
+    el.addEventListener('click', () => {
+      const [i, a] = el.getAttribute('data-lupgrade').split(':').map(Number);
+      if (HK.leiterUpgradeKaufen(stand, i, a)) { tonKauf(); toast('🎓 Leiter-Upgrade gekauft: ' + HK.leiterUpgradeName(i, a) + '!'); sichern(); renderAlle(); }
+    });
+  });
+  liste.querySelectorAll('[data-lgupgrade]').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-lgupgrade');
+      const g = HK.leiterGlobalUpgrade(id);
+      if (HK.leiterGlobalKaufen(stand, id)) { tonKauf(); toast('🎓 Team-Upgrade gekauft: ' + g.name + '!', true); sichern(); renderAlle(); }
     });
   });
 }
@@ -303,12 +392,14 @@ function renderUpgrades() {
   /* Fortschritts-Zähler (nur kaufbare Cash-Upgrades; Spezial-Meilensteine zählen nicht mit) */
   const z = HK.upgradesZaehler(stand);
   const ez = HK.engelUpgradesZaehler(stand);
+  const lz2 = HK.leiterUpgradesZaehler(stand);
   const zk = document.createElement('div');
   zk.className = 'karte';
   zk.innerHTML = '<h3>🎯 Dein Sammel-Fortschritt</h3>' +
     '<p class="erklaerung" style="margin:0">Geld-Upgrades: <b style="color:var(--gold)">' + z.gekauft + ' von ' + z.gesamt + '</b> gekauft' +
     ' (je Betrieb 120 Gewinn- + 30 Tempo-Stufen, dazu ' + HK.GLOBAL_UPGRADES.length + ' globale)' +
     ' · ✨ Engel-Upgrades: <b style="color:var(--gold)">' + ez.gekauft + ' von ' + ez.gesamt + '</b> (bei den Engeln 👼)' +
+    ' · 🧑‍🌾 Leiter-Upgrades: <b style="color:var(--gold)">' + lz2.gekauft + ' von ' + lz2.gesamt + '</b> (bei den Leitern, dort gibt es auch die Leiter-Stufen bis ' + HK.LEITER_MAX_STUFE + ')' +
     ' · 🍀 Spezial-Meilensteine sind keine Upgrades – die findest du bei den Freischaltungen.</p>';
   liste.appendChild(zk);
   /* Globale Upgrades: Sammel-Zeile + nächste 5 offene */
@@ -463,7 +554,7 @@ function renderEngel() {
     '<button id="uebergabeKnopf" class="knopf gold gross"' + (neue < 1 ? ' disabled' : '') + '>' +
       (neue < 1 ? 'Noch kein neuer Engel möglich' : (uebergabeBestaetigt ? '⚠️ Wirklich übergeben? Erneut tippen!' : '👼 Hof übergeben & ' + HK.formatZahl(neue) + ' Engel holen')) + '</button>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">' +
-    '<div><h3 style="font-size:14px">Wird zurückgesetzt</h3><ul class="liste-plain"><li>Geld</li><li>Betriebe &amp; Anlagen</li><li>Leiter</li><li>Upgrades (Betrieb &amp; global)</li></ul></div>' +
+    '<div><h3 style="font-size:14px">Wird zurückgesetzt</h3><ul class="liste-plain"><li>Geld</li><li>Betriebe &amp; Anlagen</li><li>Leiter (inkl. Stufen &amp; Leiter-Upgrades)</li><li>Upgrades (Betrieb &amp; global)</li></ul></div>' +
     '<div><h3 style="font-size:14px">Bleibt für immer</h3><ul class="liste-plain"><li>Alle Hof-Engel 👼</li><li>Engel-Upgrades ✨</li><li>Deine Statistik</li><li>Deine Einstellungen</li></ul></div></div></div>';
   /* ---------- Engel-Upgrades (v4: Sammel-Zeile + nächste 8 offene) ---------- */
   const ez = HK.engelUpgradesZaehler(stand);
@@ -739,15 +830,16 @@ function start() {
   spezialInit();
   if (geladen.wiederhergestellt) setTimeout(() => toast('🛟 Spielstand war beschädigt – Sicherung wiederhergestellt'), 600);
   document.querySelectorAll('.menge-knopf').forEach(x => x.classList.toggle('aktiv', Number(x.getAttribute('data-menge')) === stand.kaufMenge));
-  /* Offline-Verdienst der Leiter-Betriebe */
+  /* Offline-Verdienst der Leiter-Betriebe (offline=true: „Zweite Schicht" zählt doppelt) */
   const abwesendMs = Date.now() - (stand.zuletztGespeichert || Date.now());
-  const erg = HK.abrechnen(stand, Date.now());
+  const erg = HK.abrechnen(stand, Date.now(), true);
   renderAlle();
   letzteStruktur = stand.betriebe.map(b => b.anlagen).join(',') + '|' + stand.leiter.join(',');
   if (erg.verdienst > 0 && abwesendMs > 60 * 1000) {
     const min = Math.floor(abwesendMs / 60000);
     const dauerText = min >= 60 ? Math.floor(min / 60) + ' Std. ' + (min % 60) + ' Min.' : min + ' Min.';
-    $('willkommenText').innerHTML = 'Du warst <b>' + dauerText + '</b> weg. Deine Leiter haben weitergearbeitet und <b>' + HK.formatGeld(erg.verdienst) + '</b> verdient (' + HK.formatZahl(erg.zyklen) + ' Zyklen).';
+    $('willkommenText').innerHTML = 'Du warst <b>' + dauerText + '</b> weg. Deine Leiter haben weitergearbeitet und <b>' + HK.formatGeld(erg.verdienst) + '</b> verdient (' + HK.formatZahl(erg.zyklen) + ' Zyklen).' +
+      (erg.zweiteSchicht ? '<br>🌙 Dank <b>„Zweite Schicht"</b> haben deine Leiter-Betriebe offline <b>doppelt so schnell</b> produziert.' : '');
     $('willkommenKarte').classList.remove('versteckt');
   }
   sichern();

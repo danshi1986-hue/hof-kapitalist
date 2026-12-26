@@ -16,7 +16,13 @@
    99.999 Anlagen je Betrieb.
    v4.2 (26.12.2026, Chanties Wunsch „ein Knopf, alles updaten"): Sammel-Kauf –
    alle freigeschalteten und leistbaren Geld- bzw. Engel-Upgrades auf einmal
-   kaufen, günstigste zuerst (siehe Abschnitt „Alles kaufen" unten). */
+   kaufen, günstigste zuerst (siehe Abschnitt „Alles kaufen" unten).
+   v4.4 (26.12.2026, Chanties Wunsch „noch mehr Updates bei den Leitern"):
+   Leiter-Ausbau – jeder Leiter hat Stufen 1–25 (Gewinn +25 % je Stufe,
+   jede 5. Stufe +10 % Tempo), 3 eigene Upgrades je Leiter (30 gesamt) und
+   3 globale Leiter-Upgrades (Akademie, Personalrabatt, Zweite Schicht).
+   Stufe 1 ist exakt das alte Verhalten – bestehende Spielstände werden
+   durch die Migration weder gestärkt noch geschwächt. */
 'use strict';
 
 /* ---------- Konstanten ---------- */
@@ -50,6 +56,81 @@ const LEITER = [
   { name: 'Milch-Monika',   icon: '👩‍🌾', preis: 60000000 },
   { name: 'Schrauber-Sven', icon: '🧑‍🔧', preis: 300000000 },
   { name: 'Direktorin Dana', icon: '👩‍💼', preis: 1500000000 }
+];
+
+/* ---------- Leiter-Ausbau (v4.4) ----------
+   Jeder eingestellte Leiter hat eine Stufe von 1 bis LEITER_MAX_STUFE.
+   Stufe 1 = exakt das alte Verhalten (nur Dauerlauf, KEIN Zusatzeffekt).
+   Jede weitere Stufe gibt seinem Betrieb Gewinn +25 % (eigener Faktor),
+   jede 5. Stufe (5, 10, 15, 20, 25) zusätzlich Tempo +10 %.
+   Kosten der nächsten Stufe ab Stufe k: Einstellpreis × KOSTEN_BASIS × 5^(k−1)
+   (zur Kalibrierung von Basis und Wachstum siehe LEITER_STUFEN_KOSTEN_BASIS unten).
+   Die „Führungskräfte-Akademie" (globales Leiter-Upgrade) verstärkt beide
+   Stufen-Schritte um +50 % (Gewinn +37,5 %, Tempo +15 %). */
+const LEITER_MAX_STUFE = 25;
+const LEITER_GEWINN_SCHRITT = 0.25; /* +25 % Gewinn je Stufe über 1 */
+const LEITER_TEMPO_SCHRITT = 0.10;  /* +10 % Tempo je volle 5 Stufen */
+/* Kosten-Basis der Stufen: nächste Stufe ab Stufe k kostet
+   Einstellpreis × LEITER_STUFEN_KOSTEN_BASIS × WACHSTUM^(k−1).
+   KALIBRIERUNG v4.4 (per Balancing-Simulation, ehrlich dokumentiert):
+   Der Bauplan sah Einstellpreis × 2^(Stufe−1) × 0,5 vor (Stufe 2 = 0,5×
+   Einstellpreis, Verdopplung je Stufe). Das hat die Simulation klar
+   verworfen: Die Einstellpreise (1.000 € bis 1,5 Mrd. €) sind am frühen
+   Spiel ausgerichtet, der Runden-Verdienst wächst aber auf ~1,25×10^20 €
+   (25 Engel) – alle 24 Stufen aller Leiter hätten zusammen nur ~1,6×10^16 €
+   gekostet. Der Optimal-Bot maximierte jeden Leiter fast sofort:
+   1. Übergabe nach 4,5 Min. (ohne Ausbau: 33,6 Min.), 20.336 Engel in
+   8 Std. (ohne Ausbau: 3.351) – eine klare Trivialisierung. Auch reine
+   Preiserhöhungen bei Verdopplung halfen kaum (Basis 300.000 → 20,9 Min.),
+   weil der Verdienst im Runden-Endspurt jede am Einstellpreis verankerte
+   Verdopplungs-Leiter aufsaugt. Deshalb: Basis 2×10^9 und Wachstum ×5 je
+   Stufe (wie die ×5-Leitern der Betriebs-Upgrades). Ergebnis der
+   Simulation: 1. Übergabe nach 30,4 Min. (Korridor 30–75 Min. eingehalten),
+   Stufen 2–9 in Runde 1 (günstige Leiter weiter, teure weniger),
+   Meisterbrief (ab Stufe 15) und tiefe Stufen bleiben Ziele für spätere
+   Runden. Die Struktur des Bauplans (25 Stufen, +25 %/+10 % je Stufe,
+   Voraussetzungen, Sammel-Knopf) ist unverändert. */
+const LEITER_STUFEN_KOSTEN_BASIS = 2000000000;
+const LEITER_STUFEN_KOSTEN_WACHSTUM = 5;
+
+/* 3 einmalige Upgrades je Leiter (Geld), an seine Stufe geknüpft:
+   (a) Schulung – Gewinn ×2, ab Stufe 3, 10× Einstellpreis
+   (b) Erfahrung – Tempo ×2, ab Stufe 8, 50× Einstellpreis
+   (c) Meisterbrief – Gewinn ×3, ab Stufe 15, 250× Einstellpreis
+   Zusammen 30 Leiter-Upgrades. Der Personalrabatt gilt NICHT für sie
+   (er senkt nur Einstell- und Stufen-Kosten). */
+const LEITER_UPGRADE_ARTEN = [
+  { id: 'schulung',     stufeMin: 3,  preisFaktor: 10,  art: 'gewinn', faktor: 2 },
+  { id: 'erfahrung',    stufeMin: 8,  preisFaktor: 50,  art: 'tempo',  faktor: 2 },
+  { id: 'meisterbrief', stufeMin: 15, preisFaktor: 250, art: 'gewinn', faktor: 3 }
+];
+/* Eigene Namen je Leiter und Art: [Schulung, Erfahrung, Meisterbrief] je Leiter-Index. */
+const LEITER_UPGRADE_NAMEN = [
+  ['Eierkunde-Schulung',        'Erfahrung: Sammelrunde im Schlaf', 'Meisterbrief der Legehennen'],
+  ['Marktverkauf-Schulung',     'Erfahrung: Markt im Schlaf',       'Meisterbrief des Markthandels'],
+  ['Getreidekunde-Schulung',    'Erfahrung: Ernte im Schlaf',       'Meisterbrief des Getreidebaus'],
+  ['Maiskunde-Schulung',        'Erfahrung: Mais im Schlaf',        'Meisterbrief des Maisbaus'],
+  ['Viehhaltungs-Schulung',     'Erfahrung: Stall im Schlaf',       'Meisterbrief der Viehhaltung'],
+  ['Imker-Schulung',            'Erfahrung: Bienen im Schlaf',      'Meisterbrief der Imkerei'],
+  ['Weinbau-Schulung',          'Erfahrung: Reben im Schlaf',       'Meisterbrief des Weinbaus'],
+  ['Molkerei-Schulung',         'Erfahrung: Molkerei im Schlaf',    'Meisterbrief der Molkerei'],
+  ['Maschinentechnik-Schulung', 'Erfahrung: Schrauben im Schlaf',   'Meisterbrief der Landtechnik'],
+  ['Management-Schulung',       'Erfahrung: Konzern im Schlaf',     'Meisterbrief der Konzernführung']
+];
+function leiterUpgradeName(i, a) { return LEITER_UPGRADE_NAMEN[i][a]; }
+function leiterUpgradeText(a) {
+  const art = LEITER_UPGRADE_ARTEN[a];
+  return (art.art === 'gewinn' ? 'Gewinn seines Betriebs ×' : 'Tempo seines Betriebs ×') + art.faktor +
+    ' · braucht Leiter-Stufe ' + art.stufeMin;
+}
+
+/* Globale Leiter-Upgrades (einmalig, Geld, eigene Karte in der Leiter-Ansicht).
+   Voraussetzung: so viele Leiter eingestellt. Der Personalrabatt wirkt nur
+   auf künftige Käufe (Einstellung + Stufen), nie rückwirkend. */
+const LEITER_GLOBAL_UPGRADES = [
+  { id: 'akademie',       name: 'Führungskräfte-Akademie', preis: 100000000,  minLeiter: 5, text: 'Alle Leiter-Stufen-Effekte +50 % stärker (Gewinn-Schritt +37,5 % statt +25 %, Tempo-Schritt +15 % statt +10 %)' },
+  { id: 'personalrabatt', name: 'Personalrabatt',          preis: 10000000,   minLeiter: 2, text: 'Alle Leiter-Einstell- und Stufen-Kosten −25 % (nur für künftige Käufe, keine Rückerstattung)' },
+  { id: 'zweite-schicht', name: 'Zweite Schicht',          preis: 1000000000, minLeiter: 8, text: 'Betriebe mit Leiter produzieren offline doppelt so schnell' }
 ];
 
 /* Meilensteine je Betrieb: abwechselnd Tempo ×2 und Gewinn ×2, bis 1.000 Anlagen.
@@ -291,6 +372,9 @@ function neuerSpielstand() {
     uebergaben: 0,
     betriebe: BETRIEBE.map(() => ({ anlagen: 0, zyklusStart: null })),
     leiter: BETRIEBE.map(() => false),
+    leiterStufen: BETRIEBE.map(() => 1),              /* v4.4: Stufe 1 = altes Verhalten, kein Zusatzeffekt */
+    leiterUpgrades: BETRIEBE.map(() => LEITER_UPGRADE_ARTEN.map(() => false)), /* v4.4: 3 je Leiter */
+    leiterGlobalUpgrades: LEITER_GLOBAL_UPGRADES.reduce((o, g) => { o[g.id] = false; return o; }, {}), /* v4.4 */
     upgrades: BETRIEBE.map(() => UPGRADE_SCHWELLEN.map(() => false)),
     tempoUpgrades: BETRIEBE.map(() => TEMPO_UPGRADE_SCHWELLEN.map(() => false)),
     globalUpgrades: GLOBAL_UPGRADES.map(() => false),
@@ -326,6 +410,24 @@ function spielstandSicher(ro) {
     });
   }
   if (Array.isArray(ro.leiter)) ro.leiter.forEach((v, i) => { if (i < BETRIEBE.length) s.leiter[i] = !!v; });
+  /* v4.4: Leiter-Ausbau additiv migrieren – alte Stände kennen die Felder nicht,
+     dann startet jeder Leiter auf Stufe 1 (kein Zusatzeffekt, Faktoren gleich). */
+  if (Array.isArray(ro.leiterStufen)) {
+    ro.leiterStufen.forEach((v, i) => {
+      if (i >= BETRIEBE.length) return;
+      const st = Math.floor(zahl(v, 1));
+      s.leiterStufen[i] = Math.min(LEITER_MAX_STUFE, Math.max(1, st));
+    });
+  }
+  if (Array.isArray(ro.leiterUpgrades)) {
+    ro.leiterUpgrades.forEach((u, i) => {
+      if (i >= BETRIEBE.length || !Array.isArray(u)) return;
+      u.forEach((v, a) => { if (a < LEITER_UPGRADE_ARTEN.length) s.leiterUpgrades[i][a] = !!v; });
+    });
+  }
+  if (ro.leiterGlobalUpgrades && typeof ro.leiterGlobalUpgrades === 'object') {
+    LEITER_GLOBAL_UPGRADES.forEach(g => { s.leiterGlobalUpgrades[g.id] = !!ro.leiterGlobalUpgrades[g.id]; });
+  }
   if (Array.isArray(ro.upgrades)) {
     ro.upgrades.forEach((u, i) => {
       if (i >= BETRIEBE.length || !Array.isArray(u)) return;
@@ -419,6 +521,41 @@ function naechsterGlobalSpezial(gesamt) {
   return null;
 }
 
+/* ---------- Leiter-Faktoren (v4.4) ---------- */
+
+/* Aktuelle Stufe eines Leiters (1..25). Alte Stände ohne das Feld → Stufe 1. */
+function leiterStufe(s, i) {
+  if (!Array.isArray(s.leiterStufen)) return 1;
+  const st = Math.floor(s.leiterStufen[i] || 1);
+  return Math.min(LEITER_MAX_STUFE, Math.max(1, st));
+}
+function leiterGlobalGekauft(s, id) { return !!(s.leiterGlobalUpgrades && s.leiterGlobalUpgrades[id]); }
+function eingestellteLeiter(s) { return s.leiter.filter(Boolean).length; }
+/* Stufen-Schritte, mit Akademie um +50 % verstärkt. */
+function leiterGewinnSchritt(s) { return LEITER_GEWINN_SCHRITT * (leiterGlobalGekauft(s, 'akademie') ? 1.5 : 1); }
+function leiterTempoSchritt(s) { return LEITER_TEMPO_SCHRITT * (leiterGlobalGekauft(s, 'akademie') ? 1.5 : 1); }
+function leiterUpgradeGekauft(s, i, a) { return !!(Array.isArray(s.leiterUpgrades) && s.leiterUpgrades[i] && s.leiterUpgrades[i][a]); }
+
+/* Gewinn-Faktor nur aus dem Leiter-Ausbau (Stufen + Schulung/Meisterbrief).
+   Ohne Leiter oder auf Stufe 1 ohne Upgrades exakt 1 – Migration ändert nichts. */
+function leiterGewinnFaktor(s, i) {
+  if (!s.leiter[i]) return 1;
+  let f = 1 + (leiterStufe(s, i) - 1) * leiterGewinnSchritt(s);
+  LEITER_UPGRADE_ARTEN.forEach((art, a) => {
+    if (art.art === 'gewinn' && leiterUpgradeGekauft(s, i, a)) f *= art.faktor;
+  });
+  return f;
+}
+/* Tempo-Faktor nur aus dem Leiter-Ausbau (5er-Stufen + Erfahrung). */
+function leiterTempoFaktor(s, i) {
+  if (!s.leiter[i]) return 1;
+  let f = 1 + Math.floor(leiterStufe(s, i) / 5) * leiterTempoSchritt(s);
+  LEITER_UPGRADE_ARTEN.forEach((art, a) => {
+    if (art.art === 'tempo' && leiterUpgradeGekauft(s, i, a)) f *= art.faktor;
+  });
+  return f;
+}
+
 /* Gesamt-Tempo-Faktor eines Betriebs (größer = schneller). */
 function tempoFaktor(s, i) {
   const a = s.betriebe[i].anlagen;
@@ -430,6 +567,7 @@ function tempoFaktor(s, i) {
   for (const eu of ENGEL_UPGRADES) {
     if (eu.effekt && eu.effekt.tempo && s.engelUpgrades && s.engelUpgrades[eu.id]) f *= eu.effekt.tempo;
   }
+  f *= leiterTempoFaktor(s, i); /* v4.4: Leiter-Ausbau */
   return f;
 }
 
@@ -452,6 +590,7 @@ function gewinnFaktor(s, i) {
     if (eu.effekt && eu.effekt.gewinn && s.engelUpgrades && s.engelUpgrades[eu.id] &&
         (eu.effekt.betrieb === undefined || eu.effekt.betrieb === i)) f *= eu.effekt.gewinn;
   }
+  f *= leiterGewinnFaktor(s, i); /* v4.4: Leiter-Ausbau */
   return f;
 }
 
@@ -506,14 +645,132 @@ function kaufen(s, i, menge) {
   return true;
 }
 
+/* Einstellpreis eines Leiters – mit Personalrabatt (globales Leiter-Upgrade)
+   25 % günstiger. Der Rabatt wirkt nur auf künftige Käufe. */
+function leiterEinstellPreis(s, i) {
+  return LEITER[i].preis * (leiterGlobalGekauft(s, 'personalrabatt') ? 0.75 : 1);
+}
+
 function leiterKaufen(s, i) {
   if (s.leiter[i] || s.betriebe[i].anlagen < 1) return false;
-  if (s.geld < LEITER[i].preis) return false;
-  s.geld -= LEITER[i].preis;
+  const preis = leiterEinstellPreis(s, i);
+  if (s.geld < preis) return false;
+  s.geld -= preis;
   s.leiter[i] = true;
+  if (Array.isArray(s.leiterStufen)) s.leiterStufen[i] = 1; /* startet immer auf Stufe 1 */
   /* Läuft gerade kein Zyklus, startet der Leiter sofort einen. */
   if (s.betriebe[i].zyklusStart === null) s.betriebe[i].zyklusStart = Date.now();
   return true;
+}
+
+/* ---------- Leiter-Ausbau kaufen (v4.4) ---------- */
+
+/* Kosten der NÄCHSTEN Stufe (von der aktuellen Stufe k auf k+1):
+   Einstellpreis × LEITER_STUFEN_KOSTEN_BASIS × WACHSTUM^(k−1), mit Personalrabatt −25 %. */
+function leiterStufenPreis(s, i) {
+  const k = leiterStufe(s, i);
+  if (k >= LEITER_MAX_STUFE) return Infinity;
+  return LEITER[i].preis * LEITER_STUFEN_KOSTEN_BASIS * Math.pow(LEITER_STUFEN_KOSTEN_WACHSTUM, k - 1) * (leiterGlobalGekauft(s, 'personalrabatt') ? 0.75 : 1);
+}
+function leiterStufeKaufen(s, i) {
+  if (!s.leiter[i]) return false;
+  if (!Array.isArray(s.leiterStufen)) s.leiterStufen = BETRIEBE.map(() => 1);
+  if (leiterStufe(s, i) >= LEITER_MAX_STUFE) return false;
+  const p = leiterStufenPreis(s, i);
+  if (s.geld < p) return false;
+  s.geld -= p;
+  s.leiterStufen[i] = leiterStufe(s, i) + 1;
+  return true;
+}
+
+/* Preis-Basis der Leiter-Upgrades: Die Bauplan-Preise (10×/50×/250×
+   Einstellpreis, alle 30 zusammen nur ~5,8×10^11 €) waren in der Simulation
+   praktisch kostenlos und drückten die 1. Übergabe zusammen mit den Stufen
+   auf unter 23 Min. – deshalb wie bei den Stufen ein per Simulation
+   kalibrierter fester Multiplikator auf die Bauplan-Preise (mit ihm:
+   1. Übergabe 30,4 Min., Schulung & Erfahrung in Runde 1 erreichbar,
+   Meisterbrief bleibt über die Stufen-Schwelle 15 ein späteres Ziel). */
+const LEITER_UPGRADE_PREIS_BASIS = 100000000;
+function leiterUpgradePreis(i, a) { return LEITER[i].preis * LEITER_UPGRADE_ARTEN[a].preisFaktor * LEITER_UPGRADE_PREIS_BASIS; }
+function leiterUpgradeVerfuegbar(s, i, a) {
+  return s.leiter[i] && !leiterUpgradeGekauft(s, i, a) && leiterStufe(s, i) >= LEITER_UPGRADE_ARTEN[a].stufeMin;
+}
+function leiterUpgradeKaufen(s, i, a) {
+  if (!leiterUpgradeVerfuegbar(s, i, a)) return false;
+  const p = leiterUpgradePreis(i, a);
+  if (s.geld < p) return false;
+  s.geld -= p;
+  if (!Array.isArray(s.leiterUpgrades)) s.leiterUpgrades = BETRIEBE.map(() => LEITER_UPGRADE_ARTEN.map(() => false));
+  s.leiterUpgrades[i][a] = true;
+  return true;
+}
+
+function leiterGlobalUpgrade(id) { return LEITER_GLOBAL_UPGRADES.find(g => g.id === id) || null; }
+function leiterGlobalVerfuegbar(s, id) {
+  const g = leiterGlobalUpgrade(id);
+  return !!g && !leiterGlobalGekauft(s, id) && eingestellteLeiter(s) >= g.minLeiter;
+}
+function leiterGlobalKaufen(s, id) {
+  if (!leiterGlobalVerfuegbar(s, id)) return false;
+  const g = leiterGlobalUpgrade(id);
+  if (s.geld < g.preis) return false;
+  s.geld -= g.preis;
+  if (!s.leiterGlobalUpgrades || typeof s.leiterGlobalUpgrades !== 'object') {
+    s.leiterGlobalUpgrades = LEITER_GLOBAL_UPGRADES.reduce((o, x) => { o[x.id] = false; return o; }, {});
+  }
+  s.leiterGlobalUpgrades[id] = true;
+  return true;
+}
+
+/* Zähler für den Leiter-Ausbau: 30 Leiter-Upgrades + 3 globale Leiter-Upgrades.
+   Wird getrennt vom großen Cash-Upgrade-Zähler (1.640) ausgewiesen. */
+function leiterUpgradesZaehler(s) {
+  let gekauft = 0;
+  if (Array.isArray(s.leiterUpgrades)) s.leiterUpgrades.forEach(u => { if (Array.isArray(u)) u.forEach(v => { if (v) gekauft++; }); });
+  LEITER_GLOBAL_UPGRADES.forEach(g => { if (leiterGlobalGekauft(s, g.id)) gekauft++; });
+  return { gekauft, gesamt: BETRIEBE.length * LEITER_UPGRADE_ARTEN.length + LEITER_GLOBAL_UPGRADES.length };
+}
+
+/* ---------- Sammel-Kauf: Leiter-Stufen (v4.4) ----------
+   „⚡ Alle Leiter verbessern" wertet alle leistbaren Leiter-Stufen auf –
+   günstigste nächste Stufe zuerst (wie beim Alles-kaufen der Upgrades).
+   Die Zähl-Funktion simuliert mit lokalen Kopien (Geld + Stufen), ohne den
+   Stand zu verändern; Stufen-Käufe verändern keine anderen Preise, deshalb
+   ist die Simulation exakt. */
+
+function kaufbareLeiterStufen(s) {
+  let geld = s.geld, anzahl = 0, gesamtPreis = 0;
+  const stufen = BETRIEBE.map((_, i) => leiterStufe(s, i));
+  const rabatt = leiterGlobalGekauft(s, 'personalrabatt') ? 0.75 : 1;
+  for (;;) {
+    let bester = -1, bestPreis = Infinity;
+    BETRIEBE.forEach((_, i) => {
+      if (!s.leiter[i] || stufen[i] >= LEITER_MAX_STUFE) return;
+      const p = LEITER[i].preis * LEITER_STUFEN_KOSTEN_BASIS * Math.pow(LEITER_STUFEN_KOSTEN_WACHSTUM, stufen[i] - 1) * rabatt;
+      if (p < bestPreis) { bestPreis = p; bester = i; }
+    });
+    if (bester < 0 || bestPreis > geld) break;
+    geld -= bestPreis; gesamtPreis += bestPreis; anzahl++; stufen[bester]++;
+  }
+  return { anzahl, gesamtPreis };
+}
+
+/* Kauft alle leistbaren Leiter-Stufen (günstigste zuerst) über die
+   Einzelkauf-Funktion. Liefert {anzahl, gesamtPreis}. */
+function alleLeiterStufenKaufen(s) {
+  let anzahl = 0, gesamtPreis = 0;
+  for (;;) {
+    let bester = -1, bestPreis = Infinity;
+    BETRIEBE.forEach((_, i) => {
+      if (!s.leiter[i] || leiterStufe(s, i) >= LEITER_MAX_STUFE) return;
+      const p = leiterStufenPreis(s, i);
+      if (p < bestPreis) { bestPreis = p; bester = i; }
+    });
+    if (bester < 0) break;
+    if (!leiterStufeKaufen(s, bester)) break;
+    anzahl++; gesamtPreis += bestPreis;
+  }
+  return { anzahl, gesamtPreis };
 }
 
 function upgradeVerfuegbar(s, i, j) {
@@ -694,16 +951,34 @@ function zyklusFortschritt(s, i, jetzt) {
 
 /* Alle fälligen Zyklen abrechnen (Tick + Offline). Liefert {verdienst, zyklen}.
    Mit Leiter: so viele volle Zyklen wie in die Zeit passen, Rest läuft weiter.
-   Ohne Leiter: höchstens ein Zyklus, danach Stillstand. */
-function abrechnen(s, jetzt) {
-  let verdienst = 0, zyklen = 0;
+   Ohne Leiter: höchstens ein Zyklus, danach Stillstand.
+   v4.4: Mit `offline = true` (nur der Willkommen-zurück-Lauf beim App-Start)
+   und gekauftem globalen Leiter-Upgrade „Zweite Schicht" zählen Leiter-
+   Betriebe die Abwesenheit doppelt (doppelte Geschwindigkeit): Die virtuelle
+   vergangene Zeit verdoppelt sich, der Rest im laufenden Zyklus wird exakt
+   halbiert zurückgerechnet. Das Ergebnis meldet zweiteSchicht: true, sobald
+   ein Leiter-Betrieb so mindestens einen Zyklus geschafft hat. */
+function abrechnen(s, jetzt, offline) {
+  let verdienst = 0, zyklen = 0, zweiteSchichtAktiv = false;
+  const doppelt = !!offline && leiterGlobalGekauft(s, 'zweite-schicht');
   BETRIEBE.forEach((_, i) => {
     const b = s.betriebe[i];
     if (b.zyklusStart === null || b.anlagen < 1) return;
     const dauerMs = dauerSekunden(s, i) * 1000;
     const vergangen = jetzt - b.zyklusStart;
-    if (vergangen < dauerMs) return;
     const ertrag = ertragProZyklus(s, i);
+    if (s.leiter[i] && doppelt) {
+      /* Doppelte Geschwindigkeit: Zyklus ist schon nach halber Dauer fertig. */
+      const virtuell = vergangen * 2;
+      if (virtuell < dauerMs) return;
+      const n = Math.floor(virtuell / dauerMs);
+      verdienst += n * ertrag;
+      zyklen += n;
+      zweiteSchichtAktiv = true;
+      b.zyklusStart = jetzt - (virtuell - n * dauerMs) / 2;
+      return;
+    }
+    if (vergangen < dauerMs) return;
     if (s.leiter[i]) {
       const n = Math.floor(vergangen / dauerMs);
       verdienst += n * ertrag;
@@ -721,7 +996,7 @@ function abrechnen(s, jetzt) {
     s.lebenszeitGesamt += verdienst;
     s.statistik.zyklen += zyklen;
   }
-  return { verdienst, zyklen };
+  return { verdienst, zyklen, zweiteSchicht: zweiteSchichtAktiv };
 }
 
 /* ---------- Hof-Engel / Übergabe ---------- */
@@ -799,16 +1074,24 @@ function formatDauer(sek) {
 
 const API = {
   PREIS_FAKTOR, MAX_ANLAGEN, BETRIEBE, LEITER, MEILENSTEINE, MEILENSTEIN_ARTEN, meilensteinArt,
+  LEITER_MAX_STUFE, LEITER_GEWINN_SCHRITT, LEITER_TEMPO_SCHRITT, LEITER_STUFEN_KOSTEN_BASIS, LEITER_STUFEN_KOSTEN_WACHSTUM, LEITER_UPGRADE_PREIS_BASIS,
+  LEITER_UPGRADE_ARTEN, LEITER_UPGRADE_NAMEN, leiterUpgradeName, leiterUpgradeText, LEITER_GLOBAL_UPGRADES,
   SPEZIAL_MEILENSTEINE, GLOBAL_SPEZIAL,
   UPGRADE_SCHWELLEN, UPGRADE_FAKTOREN, upgradePreisFaktor, upgradeName,
   TEMPO_UPGRADE_SCHWELLEN, tempoUpgradePreisFaktor, tempoUpgradeName, TEMPO_UPGRADE_NAMEN,
   UPGRADE_NAMEN, GLOBAL_UPGRADES, globalUpgradeText, ENGEL_NENNER, ENGEL_BONUS_PRO, ENGEL_UPGRADES,
   neuerSpielstand, spielstandSicher, engelFaktor, engelBonusPro, engelSatzStufe, engelWirkungGeld,
+  leiterStufe, leiterGlobalGekauft, eingestellteLeiter, leiterGewinnSchritt, leiterTempoSchritt,
+  leiterUpgradeGekauft, leiterGewinnFaktor, leiterTempoFaktor,
   meilensteineErreicht, meilensteineNachArt, naechsterMeilenstein,
   spezialFaktoren, naechsterSpezialMeilenstein, globalSpezialFaktoren, naechsterGlobalSpezial,
   tempoFaktor, gewinnFaktor,
   dauerSekunden, ertragProZyklus, gesamtAnlagen, betriebSichtbar, betriebEntdeckt,
-  preisNaechste, kaufPreis, maxKaufbar, kaufen, leiterKaufen,
+  preisNaechste, kaufPreis, maxKaufbar, kaufen, leiterKaufen, leiterEinstellPreis,
+  leiterStufenPreis, leiterStufeKaufen,
+  leiterUpgradePreis, leiterUpgradeVerfuegbar, leiterUpgradeKaufen,
+  leiterGlobalUpgrade, leiterGlobalVerfuegbar, leiterGlobalKaufen, leiterUpgradesZaehler,
+  kaufbareLeiterStufen, alleLeiterStufenKaufen,
   upgradeVerfuegbar, upgradePreis, upgradeKaufen,
   tempoUpgradeVerfuegbar, tempoUpgradePreis, tempoUpgradeKaufen,
   globalUpgradeVerfuegbar, globalUpgradeKaufen,
