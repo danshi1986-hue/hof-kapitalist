@@ -31,7 +31,7 @@
       <span><b id="engelAnzahl">0</b> Engel<br><small id="engelBonus">+0 % Ertrag</small></span>
     </div>
   </div>
-  <div class="kopf-version">🌾 Chantis Hof-Kapitalist · Version <span class="app-version">4.1</span></div>
+  <div class="kopf-version">🌾 Chantis Hof-Kapitalist · Version <span class="app-version">4.2</span></div>
 </header>
 
 <main id="app">
@@ -59,7 +59,7 @@
   <!-- UPGRADES -->
   <section id="ansicht-upgrades" class="ansicht">
     <h2>⬆️ Upgrades</h2>
-    <p class="erklaerung">Upgrades machen deine Betriebe für immer stärker: Je Betrieb gibt es 120 Gewinn-Stufen und 30 Tempo-Stufen (die ersten Stufen ab 10 Anlagen, danach geht es weiter bis 99.999 Anlagen – jede 5. fortgesetzte Stufe gibt sogar ×7), dazu 140 globale Upgrades für alle Betriebe – auch welche, die deine Hof-Engel stärker machen. Bei einer Hof-Übergabe gehen die Geld-Upgrades verloren.</p>
+    <p class="erklaerung">Upgrades machen deine Betriebe für immer stärker: Je Betrieb gibt es 120 Gewinn-Stufen und 30 Tempo-Stufen (die ersten Stufen ab 10 Anlagen, danach geht es weiter bis 99.999 Anlagen – jede 5. fortgesetzte Stufe gibt sogar ×7), dazu 140 globale Upgrades für alle Betriebe – auch welche, die deine Hof-Engel stärker machen. Bei einer Hof-Übergabe gehen die Geld-Upgrades verloren. Mit dem goldenen Knopf ⚡ oben kaufst du alle Upgrades, die du dir gerade leisten kannst, auf einmal.</p>
     <div id="upgradesListe"></div>
   </section>
 
@@ -91,7 +91,7 @@
     </div>
     <div class="karte">
       <h3>🔄 App-Version &amp; Updates</h3>
-      <p class="erklaerung klein">Du nutzt <b>Version <span class="app-version">4.1</span></b> von Chantis Hof-Kapitalist. Normalerweise aktualisiert sich die App von allein – mit dem Knopf kannst du ein Update sofort erzwingen, falls mal eine alte Version auf dem Handy hängt.</p>
+      <p class="erklaerung klein">Du nutzt <b>Version <span class="app-version">4.2</span></b> von Chantis Hof-Kapitalist. Normalerweise aktualisiert sich die App von allein – mit dem Knopf kannst du ein Update sofort erzwingen, falls mal eine alte Version auf dem Handy hängt.</p>
       <div id="updateBanner" class="update-banner versteckt">
         <span>🎉 <b>Neue Version verfügbar!</b> Tippe auf „Jetzt aktualisieren“, um sie zu laden. Dein Spielstand bleibt erhalten.</span>
         <button id="updateJetztKnopf" class="knopf gold">Jetzt aktualisieren</button>
@@ -129,7 +129,7 @@
       <p class="erklaerung klein">Löscht den kompletten Spielstand – auch die Hof-Engel. Das ist <b>nicht</b> die Hof-Übergabe (die findest du bei den Engeln).</p>
       <button id="resetKnopf" class="knopf gefahr">Spielstand komplett löschen</button>
     </div>
-    <p class="fuss-hinweis">Chantis Hof-Kapitalist · Version <span class="app-version">4.1</span> · Erstellt für Chanti 💚</p>
+    <p class="fuss-hinweis">Chantis Hof-Kapitalist · Version <span class="app-version">4.2</span> · Erstellt für Chanti 💚</p>
   </section>
 </main>
 
@@ -140,6 +140,19 @@
     <h3>Willkommen zurück!</h3>
     <p id="willkommenText"></p>
     <button id="willkommenKnopf" class="knopf primaer gross">👍 Einsammeln</button>
+  </div>
+</div>
+
+<!-- Bestätigung: Alle Engel-Upgrades kaufen (v4.2) -->
+<div id="engelAlleDialog" class="overlay versteckt">
+  <div class="overlay-karte">
+    <div class="overlay-icon">👼</div>
+    <h3>Alle Engel-Upgrades kaufen?</h3>
+    <p id="engelAlleText"></p>
+    <div class="knopf-reihe">
+      <button id="engelAlleNeinKnopf" class="knopf sekundaer">Abbrechen</button>
+      <button id="engelAlleJaKnopf" class="knopf gold">Ja, kaufen</button>
+    </div>
   </div>
 </div>
 

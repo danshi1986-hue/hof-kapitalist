@@ -13,7 +13,10 @@
    die Stufen über den handgebauten v3-Leitern hinaus werden prozedural nach
    denselben Mustern erzeugt (Preise ×5- bzw. ×50-Raster, Gewinn ×3, ab v4
    jede 5. fortgesetzte Stufe ×7, Tempo ×2). Dazu Max-Level: höchstens
-   99.999 Anlagen je Betrieb. */
+   99.999 Anlagen je Betrieb.
+   v4.2 (26.12.2026, Chanties Wunsch „ein Knopf, alles updaten"): Sammel-Kauf –
+   alle freigeschalteten und leistbaren Geld- bzw. Engel-Upgrades auf einmal
+   kaufen, günstigste zuerst (siehe Abschnitt „Alles kaufen" unten). */
 'use strict';
 
 /* ---------- Konstanten ---------- */
@@ -567,6 +570,83 @@ function engelUpgradeKaufen(s, id) {
   return true;
 }
 
+/* ---------- Alles kaufen (v4.2) ----------
+   Ein Knopf kauft ALLE aktuell freigeschalteten und leistbaren Upgrades auf
+   einmal – günstigste zuerst, damit das Geld optimal verteilt wird.
+   Die Kauf-Funktionen rufen exakt die Einzelkauf-Funktionen oben auf
+   (gleiche Schwellen, Preise, Effekte, keine Doppelzählung).
+   Die Zähl-Funktionen simulieren denselben Ablauf mit einer lokalen
+   Geld-/Engel-Kopie, ohne den Stand zu verändern – so stimmt die Zahl auf
+   dem Knopf immer mit dem überein, was der Kauf wirklich kaufen würde.
+   (Upgrade-Käufe verändern weder Anlagen-Zahlen noch Preise oder Schwellen,
+   deshalb ist die Simulation exakt.) */
+
+function geldUpgradeKandidaten(s) {
+  const liste = [];
+  BETRIEBE.forEach((_, i) => {
+    UPGRADE_SCHWELLEN.forEach((_, j) => {
+      if (upgradeVerfuegbar(s, i, j)) liste.push({ art: 'gewinn', i, j, preis: upgradePreis(i, j) });
+    });
+    TEMPO_UPGRADE_SCHWELLEN.forEach((_, j) => {
+      if (tempoUpgradeVerfuegbar(s, i, j)) liste.push({ art: 'tempo', i, j, preis: tempoUpgradePreis(i, j) });
+    });
+  });
+  GLOBAL_UPGRADES.forEach((g, j) => {
+    if (globalUpgradeVerfuegbar(s, j)) liste.push({ art: 'global', j, preis: g.preis });
+  });
+  liste.sort((a, b) => a.preis - b.preis); /* günstigste zuerst */
+  return liste;
+}
+
+/* Wie viele Geld-Upgrades ein „Alles kaufen" jetzt kaufen würde + Gesamtpreis. */
+function kaufbareGeldUpgrades(s) {
+  let geld = s.geld, anzahl = 0, gesamtPreis = 0;
+  for (const k of geldUpgradeKandidaten(s)) {
+    if (k.preis <= geld) { geld -= k.preis; anzahl++; gesamtPreis += k.preis; }
+  }
+  return { anzahl, gesamtPreis };
+}
+
+/* Kauft alle leistbaren Geld-Upgrades (günstigste zuerst) über die
+   Einzelkauf-Funktionen. Liefert {anzahl, gesamtPreis}. */
+function alleGeldUpgradesKaufen(s) {
+  let anzahl = 0, gesamtPreis = 0;
+  for (const k of geldUpgradeKandidaten(s)) {
+    let okKauf = false;
+    if (k.art === 'gewinn') okKauf = upgradeKaufen(s, k.i, k.j);
+    else if (k.art === 'tempo') okKauf = tempoUpgradeKaufen(s, k.i, k.j);
+    else okKauf = globalUpgradeKaufen(s, k.j);
+    if (okKauf) { anzahl++; gesamtPreis += k.preis; }
+  }
+  return { anzahl, gesamtPreis };
+}
+
+function engelUpgradeKandidaten(s) {
+  return ENGEL_UPGRADES
+    .filter(eu => !engelUpgradeGekauft(s, eu.id))
+    .map(eu => ({ id: eu.id, preis: eu.preis }))
+    .sort((a, b) => a.preis - b.preis); /* günstigste zuerst */
+}
+
+/* Wie viele Engel-Upgrades ein „Alles kaufen" jetzt kaufen würde + Gesamtkosten in Engeln. */
+function kaufbareEngelUpgrades(s) {
+  let engel = s.engel, anzahl = 0, gesamtPreis = 0;
+  for (const k of engelUpgradeKandidaten(s)) {
+    if (k.preis <= engel) { engel -= k.preis; anzahl++; gesamtPreis += k.preis; }
+  }
+  return { anzahl, gesamtPreis };
+}
+
+/* Kauft alle leistbaren Engel-Upgrades (günstigste zuerst) über die
+   Einzelkauf-Funktion. Liefert {anzahl, gesamtPreis} (in Engeln). */
+function alleEngelUpgradesKaufen(s) {
+  let anzahl = 0, gesamtPreis = 0;
+  for (const k of engelUpgradeKandidaten(s)) {
+    if (engelUpgradeKaufen(s, k.id)) { anzahl++; gesamtPreis += k.preis; }
+  }
+  return { anzahl, gesamtPreis };
+}
+
 /* Zähler für die Upgrades-Ansicht: nur kaufbare Cash-Upgrades
    (Betriebs-Gewinn + Betriebs-Tempo + global). Engel-Upgrades und
    Spezial-Meilensteine werden getrennt ausgewiesen. */
@@ -733,6 +813,7 @@ const API = {
   tempoUpgradeVerfuegbar, tempoUpgradePreis, tempoUpgradeKaufen,
   globalUpgradeVerfuegbar, globalUpgradeKaufen,
   engelUpgrade, engelUpgradeGekauft, engelUpgradeKaufbar, engelUpgradeKaufen,
+  kaufbareGeldUpgrades, alleGeldUpgradesKaufen, kaufbareEngelUpgrades, alleEngelUpgradesKaufen,
   upgradesZaehler, betriebUpgradesZaehler, engelUpgradesZaehler,
   zyklusLaeuft, zyklusStarten, zyklusFortschritt, abrechnen,
   engelFuerUebergabe, uebergabe, formatZahl, formatGeld, formatDauer

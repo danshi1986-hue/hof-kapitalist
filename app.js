@@ -6,7 +6,7 @@ const STAND_KEY = 'chantis-hofkapitalist-v1';
 const BACKUP_KEY = 'chantis-hofkapitalist-backups-v1';
 const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
 /* App-Version: EIN zentraler Ort – wird in Kopf, Einstellungen und Fußzeile angezeigt. */
-const VERSION = '4.1';
+const VERSION = '4.2';
 
 let stand = null;
 let ansicht = 'betriebe';
@@ -279,6 +279,24 @@ function naechsteOffene(gekauftArr, anzahl) {
 function renderUpgrades() {
   const liste = $('upgradesListe');
   liste.innerHTML = '';
+  /* Alles-kaufen-Knopf (v4.2, Chanties Wunsch „ein Knopf, alles updaten“):
+     kauft alle freigeschalteten, leistbaren Geld-Upgrades auf einmal,
+     günstigste zuerst. Anzahl steht mit auf dem Knopf. */
+  const kaufbarGeld = HK.kaufbareGeldUpgrades(stand);
+  const ak = document.createElement('div');
+  ak.className = 'karte';
+  ak.innerHTML = '<button id="alleUpgradesKnopf" class="knopf gold gross"' + (kaufbarGeld.anzahl < 1 ? ' disabled' : '') + '>⚡ Alle Upgrades kaufen' + (kaufbarGeld.anzahl > 0 ? ' (' + kaufbarGeld.anzahl + ')' : '') + '</button>' +
+    '<p class="erklaerung klein" style="margin:8px 0 0">Kauft alle freigeschalteten Geld-Upgrades, die du dir gerade leisten kannst – günstigste zuerst, damit dein Geld optimal verteilt wird.</p>';
+  liste.appendChild(ak);
+  const alleKnopfEl = ak.querySelector('#alleUpgradesKnopf');
+  if (alleKnopfEl) alleKnopfEl.addEventListener('click', () => {
+    const erg = HK.alleGeldUpgradesKaufen(stand);
+    if (erg.anzahl > 0) {
+      tonKauf();
+      toast('⚡ ' + erg.anzahl + ' Upgrades gekauft für ' + HK.formatGeld(erg.gesamtPreis) + '!', true);
+      sichern(); renderAlle();
+    }
+  });
   /* Fortschritts-Zähler (nur kaufbare Cash-Upgrades; Spezial-Meilensteine zählen nicht mit) */
   const z = HK.upgradesZaehler(stand);
   const ez = HK.engelUpgradesZaehler(stand);
@@ -452,6 +470,11 @@ function renderEngel() {
     '<p class="erklaerung">Diese Upgrades bezahlst du mit Hof-Engeln statt mit Geld. Sie bleiben bei jeder Übergabe erhalten. ' +
     '<b>Achtung:</b> Ausgegebene Engel geben keinen Bonus mehr – überlege dir gut, wofür du sie einsetzt!</p>' +
     '<p class="erklaerung">Aktive Engel: <b style="color:var(--gold)">' + HK.formatZahl(stand.engel) + ' (+' + bonusJetzt + ' %)</b> · Ausgegeben: <b>' + HK.formatZahl(stand.engelAusgegeben) + '</b></p>';
+  /* Alles-kaufen-Knopf für Engel-Upgrades (v4.2): fragt vorher nach,
+     weil ausgegebene Engel ihren laufenden Bonus verlieren. */
+  const kaufbarEngel = HK.kaufbareEngelUpgrades(stand);
+  eh += '<button id="alleEngelUpgradesKnopf" class="knopf gold gross"' + (kaufbarEngel.anzahl < 1 ? ' disabled' : '') + '>⚡ Alle Engel-Upgrades kaufen' + (kaufbarEngel.anzahl > 0 ? ' (' + kaufbarEngel.anzahl + ')' : '') + '</button>' +
+    '<p class="erklaerung klein" style="margin:8px 0 4px">Kauft alle Engel-Upgrades, die du dir gerade leisten kannst – günstigste zuerst. Vorher siehst du noch die Gesamtkosten und kannst abbrechen.</p>';
   if (ez.gekauft > 0) eh += '<div class="karte-unter" style="padding:3px 0">✅ ' + ez.gekauft + ' Engel-Upgrades bereits gekauft</div>';
   const offeneEngel = HK.ENGEL_UPGRADES.filter(eu => !HK.engelUpgradeGekauft(stand, eu.id));
   offeneEngel.slice(0, 8).forEach(eu => {
@@ -463,6 +486,16 @@ function renderEngel() {
   if (offeneEngel.length > 8) eh += '<div class="karte-unter" style="padding-top:4px">… und ' + (offeneEngel.length - 8) + ' weitere Engel-Upgrades folgen danach.</div>';
   ek.innerHTML = eh;
   el.appendChild(ek);
+  const alleEngelKnopfEl = ek.querySelector('#alleEngelUpgradesKnopf');
+  if (alleEngelKnopfEl) alleEngelKnopfEl.addEventListener('click', () => {
+    const info = HK.kaufbareEngelUpgrades(stand);
+    if (info.anzahl < 1) return;
+    /* Bestätigungs-Dialog im Spiel-Stil (kein Browser-confirm):
+       zeigt Anzahl, Gesamtkosten und den ehrlichen Bonus-Hinweis. */
+    $('engelAlleText').innerHTML = 'Du kaufst <b>' + info.anzahl + ' Engel-Upgrades</b> für insgesamt <b>' + HK.formatZahl(info.gesamtPreis) + ' 👼</b> (günstigste zuerst).' +
+      '<br><br><b>Achtung:</b> Ausgegebene Engel geben keinen Bonus mehr – dein Engel-Bonus sinkt entsprechend.';
+    $('engelAlleDialog').classList.remove('versteckt');
+  });
   ek.querySelectorAll('[data-engelupgrade]').forEach(knopfEl => {
     knopfEl.addEventListener('click', () => {
       const id = knopfEl.getAttribute('data-engelupgrade');
@@ -615,6 +648,8 @@ document.querySelectorAll('.nav-knopf').forEach(k => {
     document.querySelectorAll('.nav-knopf').forEach(x => x.classList.toggle('aktiv', x === k));
     document.querySelectorAll('.ansicht').forEach(x => x.classList.toggle('aktiv', x.id === 'ansicht-' + ansicht));
     uebergabeBestaetigt = false;
+    const engelDialog = $('engelAlleDialog');
+    if (engelDialog) engelDialog.classList.add('versteckt');
     renderAlle();
   });
 });
@@ -675,6 +710,22 @@ $('resetKnopf').addEventListener('click', () => {
   toast('Neuer Hof, neues Glück! 🌾');
 });
 $('willkommenKnopf').addEventListener('click', () => { $('willkommenKarte').classList.add('versteckt'); tonEngel(); });
+
+/* ---------- Engel-Alles-kaufen: Bestätigungs-Dialog (v4.2) ---------- */
+const engelAlleJaEl = $('engelAlleJaKnopf');
+if (engelAlleJaEl) engelAlleJaEl.addEventListener('click', () => {
+  $('engelAlleDialog').classList.add('versteckt');
+  const erg = HK.alleEngelUpgradesKaufen(stand);
+  if (erg.anzahl > 0) {
+    tonEngel();
+    toast('⚡ ' + erg.anzahl + ' Engel-Upgrades gekauft für ' + HK.formatZahl(erg.gesamtPreis) + ' 👼!', true);
+    sichern(); renderAlle();
+  }
+});
+const engelAlleNeinEl = $('engelAlleNeinKnopf');
+if (engelAlleNeinEl) engelAlleNeinEl.addEventListener('click', () => {
+  $('engelAlleDialog').classList.add('versteckt');
+});
 
 /* ---------- Start ---------- */
 function start() {
