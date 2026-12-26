@@ -47,7 +47,18 @@ body {
   padding: 12px 14px;
 }
 .kopf-zeile { display: flex; gap: 10px; align-items: stretch; max-width: 720px; margin: 0 auto; }
-.geld-box { flex: 1; background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche)); border: 1px solid var(--rand); border-radius: var(--radius); padding: 8px 14px; box-shadow: var(--schatten); }
+.geld-box { flex: 1; position: relative; background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche)); border: 1px solid var(--rand); border-radius: var(--radius); padding: 8px 14px; box-shadow: var(--schatten); }
+.geld-partikel {
+  position: absolute; top: 6px; z-index: 5; pointer-events: none;
+  color: var(--gold); font-weight: 800; font-size: 17px; white-space: nowrap;
+  text-shadow: 0 2px 8px rgba(0,0,0,.6);
+  animation: partikelAufstieg 1.15s ease-out forwards;
+}
+@keyframes partikelAufstieg {
+  0% { opacity: 0; transform: translateY(8px) scale(.8); }
+  15% { opacity: 1; transform: translateY(0) scale(1.08); }
+  100% { opacity: 0; transform: translateY(-46px) scale(1); }
+}
 .geld-label { font-size: 12px; color: var(--gedaempft); font-weight: 600; }
 .geld-wert { font-size: 30px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1.15; transition: transform .15s ease; }
 .geld-wert.puls { transform: scale(1.04); }
@@ -83,15 +94,20 @@ h3 { font-size: 17px; margin-bottom: 8px; }
 
 /* ---------- Betriebs-Karten ---------- */
 .betrieb-karte {
-  background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche));
-  border: 1px solid var(--rand); border-radius: var(--radius); box-shadow: var(--schatten);
+  background: linear-gradient(165deg, #24382a 0%, var(--flaeche-2) 45%, var(--flaeche) 100%);
+  border: 1px solid var(--rand); border-radius: var(--radius);
+  box-shadow: 0 10px 24px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.09);
   padding: 14px; margin-bottom: 12px;
+  transition: transform .18s ease, box-shadow .18s ease;
 }
+.betrieb-karte:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.1); }
 .betrieb-karte.vorschau { opacity: .55; filter: grayscale(.5); }
 .betrieb-kopf { display: flex; align-items: center; gap: 12px; }
 .betrieb-icon {
   width: 58px; height: 58px; flex: 0 0 58px; border-radius: 16px;
-  background: var(--flaeche-3); border: 1px solid var(--rand);
+  background: linear-gradient(160deg, #3a5a3c, var(--flaeche-3));
+  border: 1px solid rgba(242,184,75,.45);
+  box-shadow: 0 4px 12px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.15);
   display: flex; align-items: center; justify-content: center; font-size: 32px;
 }
 .betrieb-titel { flex: 1; min-width: 0; }
@@ -108,9 +124,13 @@ h3 { font-size: 17px; margin-bottom: 8px; }
 }
 .balken-fuellung {
   height: 100%; width: 0%;
-  background: linear-gradient(90deg, var(--akzent-tief), var(--akzent));
+  background: linear-gradient(90deg, var(--akzent-tief), var(--akzent) 45%, #c9ff9e 50%, var(--akzent) 55%, var(--akzent-tief));
+  background-size: 220% 100%;
   border-radius: 99px; transition: width .12s linear;
+  animation: balkenglanz 2.4s linear infinite;
+  box-shadow: 0 0 10px rgba(126,217,87,.45);
 }
+@keyframes balkenglanz { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 .balken-text {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7);
@@ -141,15 +161,20 @@ h3 { font-size: 17px; margin-bottom: 8px; }
 
 /* ---------- Listen-Karten (Leiter/Upgrades/…) ---------- */
 .karte {
-  background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche));
-  border: 1px solid var(--rand); border-radius: var(--radius); box-shadow: var(--schatten);
+  background: linear-gradient(165deg, #223627 0%, var(--flaeche-2) 50%, var(--flaeche) 100%);
+  border: 1px solid var(--rand); border-radius: var(--radius);
+  box-shadow: 0 8px 20px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.07);
   padding: 14px; margin-bottom: 12px;
+  transition: transform .18s ease, box-shadow .18s ease;
 }
 .karte.ausgegraut { opacity: .55; }
+.leiter-karte:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.09); }
 .karte-zeile { display: flex; gap: 12px; align-items: center; }
 .portraet {
   width: 54px; height: 54px; flex: 0 0 54px; border-radius: 50%;
-  background: var(--flaeche-3); border: 2px solid var(--gold);
+  background: radial-gradient(circle at 32% 28%, #ffe9b0, var(--gold) 55%, #c98f1f);
+  border: 2px solid #ffe9b0;
+  box-shadow: 0 4px 14px rgba(242,184,75,.35), inset 0 -3px 8px rgba(0,0,0,.25);
   display: flex; align-items: center; justify-content: center; font-size: 28px;
 }
 .karte-haupt { flex: 1; min-width: 0; }
@@ -176,7 +201,7 @@ textarea {
 
 /* Engel */
 .engel-gross { text-align: center; padding: 10px 0 4px; }
-.engel-gross .zahl { font-size: 52px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+.engel-gross .zahl { font-size: 52px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; text-shadow: 0 0 26px rgba(242,184,75,.45), 0 2px 6px rgba(0,0,0,.5); }
 .engel-gross .label { color: var(--gedaempft); font-weight: 600; }
 .fortschritt-mini { height: 12px; border-radius: 99px; background: #0a0f0a; border: 1px solid var(--rand); overflow: hidden; margin: 10px 0 6px; }
 .fortschritt-mini > div { height: 100%; background: linear-gradient(90deg, var(--gold), #c98f1f); width: 0%; transition: width .3s ease; }
@@ -207,6 +232,13 @@ textarea {
   box-shadow: var(--schatten);
 }
 #toast.sichtbar { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.feier {
+  background: linear-gradient(180deg, #ffe9b0, var(--gold));
+  color: #241a02; border-color: #ffe9b0;
+  box-shadow: 0 10px 30px rgba(242,184,75,.45);
+  animation: feierPop .35s ease;
+}
+@keyframes feierPop { 0% { transform: translateX(-50%) scale(.85); } 60% { transform: translateX(-50%) scale(1.05); } 100% { transform: translateX(-50%) scale(1); } }
 
 /* ---------- Navigation ---------- */
 #navi {
@@ -235,3 +267,8 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01s !important; transition-duration: .01s !important; }
 }
+/* Animationen aus (Einstellung): kein Glanz, keine Partikel, keine Feier-Animation */
+body.ohne-animationen .balken-fuellung,
+body.ohne-animationen .lade-fuellung,
+body.ohne-animationen #toast.feier { animation: none !important; }
+body.ohne-animationen .geld-partikel { display: none !important; }
