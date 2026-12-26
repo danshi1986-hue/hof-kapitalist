@@ -9,7 +9,7 @@ const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
    RELEASE-REGEL: Bei jeder neuen Version alle drei Werte gemeinsam heben:
    (1) diese VERSION-Konstante, (2) die Datei version.json, (3) den Cache-Namen in sw.js.
    Die Tests gleichen die drei Werte gegeneinander ab. */
-const VERSION = '4.6';
+const VERSION = '4.7';
 
 let stand = null;
 let ansicht = 'betriebe';
@@ -372,19 +372,28 @@ function renderLeiter() {
       } else {
         html += '<div class="karte-unter" style="padding-top:6px">⭐ <b>Max-Stufe ' + HK.LEITER_MAX_STUFE + ' erreicht!</b></div>';
       }
-      /* Die 3 eigenen Upgrades dieses Leiters */
+      /* Die eigenen Upgrades dieses Leiters (v4.7: 66 je Leiter – wie bei den
+         anderen Leitern nur Summen-Zeile + die nächsten 6 offenen rendern,
+         sonst würde die Ansicht mit 660 Zeilen unbrauchbar langsam). */
+      const luGesamt = HK.LEITER_UPGRADE_ARTEN.length;
+      let luGekauft = 0;
+      HK.LEITER_UPGRADE_ARTEN.forEach((art, a) => { if (HK.leiterUpgradeGekauft(stand, i, a)) luGekauft++; });
+      if (luGekauft > 0) html += '<div class="karte-unter" style="padding-top:6px">✅ <b>' + luGekauft + ' von ' + luGesamt + ' Leiter-Upgrades</b> für ' + esc(HK.LEITER[i].name) + ' bereits gekauft</div>';
+      let luGezeigt = 0;
       HK.LEITER_UPGRADE_ARTEN.forEach((art, a) => {
-        const gekauft = HK.leiterUpgradeGekauft(stand, i, a);
+        if (luGezeigt >= 6 || HK.leiterUpgradeGekauft(stand, i, a)) return;
+        luGezeigt++;
         const frei = HK.leiterUpgradeVerfuegbar(stand, i, a);
         const preis = HK.leiterUpgradePreis(i, a);
         html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(HK.leiterUpgradeName(i, a)) + '</div>' +
           '<div class="karte-unter">' + esc(HK.leiterUpgradeText(a)) + '</div></div>' +
-          (gekauft ? '<div class="status-ok">✅ Gekauft</div>' :
-            '<button class="knopf primaer" data-lupgrade="' + i + ':' + a + '"' + (!frei || stand.geld < preis ? ' disabled' : '') + '>' + HK.formatGeld(preis) + '</button>') + '</div>';
-        if (!gekauft && !frei && stufe < art.stufeMin) {
+          '<button class="knopf primaer" data-lupgrade="' + i + ':' + a + '"' + (!frei || stand.geld < preis ? ' disabled' : '') + '>' + HK.formatGeld(preis) + '</button></div>';
+        if (!frei && stufe < art.stufeMin) {
           html += '<div class="sperr-hinweis">🔒 Braucht Leiter-Stufe ' + art.stufeMin + ' (aktuell: ' + stufe + ')</div>';
         }
       });
+      const luOffen = luGesamt - luGekauft;
+      if (luOffen > luGezeigt) html += '<div class="karte-unter" style="padding-top:4px">… und ' + (luOffen - luGezeigt) + ' weitere Leiter-Upgrades folgen danach.</div>';
     }
     karte.innerHTML = html;
     liste.appendChild(karte);

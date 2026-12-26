@@ -53,7 +53,24 @@
    ketten oder e+-Schreibweise), Layout-Schutz für lange Zahlen und
    ein Engel-SOFT-CAP: Bis 1.000 Engel zählt jeder voll, darüber
    wächst die wirksame Engel-Zahl nur noch logarithmisch – Chanties
-   ~10^20 aktive Engel zeigten sonst „+1,09…e+61 %" Bonus an. */
+   ~10^20 aktive Engel zeigten sonst „+1,09…e+61 %" Bonus an.
+   v4.7 (26.12.2026, Chanties Wunsch „noch mehr Leiter und Engel –
+   mach am besten alle nochmal 100-mal mehr als jetzt"): LEITER und
+   ENGEL-UPGRADES massiv vervielfacht. Leiter-Stufen jetzt bis 250
+   (Wachstum hinter Stufe 100 noch sanfter: ×1,04/×1,03/×1,02 – alle
+   Faktoren bis Stufe 100 unverändert). Leiter-Upgrades von 66 auf
+   666: Die 66 handgebauten (60 je-Leiter + 6 Team) bleiben an ihren
+   Positionen, danach 60 prozedurale „Ausbaustufen" je Leiter im
+   bewährten Muster (Gewinn ×3 / Tempo ×2 / Gewinn ×2 im Wechsel,
+   Schwellen bis Stufe 250, Preise ×1,3 je Stufe ab dem Legendenbrief).
+   Engel-Upgrades von 150 auf 1.500: Die 150 bisherigen bleiben
+   unverändert (IDs = Migration), die bewährte Generator-Logik läuft
+   einfach weiter (gleiche Effekt-Rotation, gleiches abgeflachtes
+   Preis-Raster ×1,03 je Schritt – das letzte Engelwerk kostet so
+   ~1,4×10^23 Engel, ein ehrliches Fernziel; KEINE Rückkehr zu den
+   alten 10^19-Preisen der Zwischenschritte). Betriebs-Basiswerte,
+   Engel-Formel und der Soft-Cap bleiben unverändert; Bestandsschutz
+   wie immer per Test geprüft (kein Stand wird schlechter). */
 'use strict';
 
 /* ---------- Konstanten ---------- */
@@ -93,12 +110,12 @@ const LEITER = [
    Jeder eingestellte Leiter hat eine Stufe von 1 bis LEITER_MAX_STUFE.
    Stufe 1 = exakt das alte Verhalten (nur Dauerlauf, KEIN Zusatzeffekt).
    Jede weitere Stufe gibt seinem Betrieb Gewinn +25 % (eigener Faktor),
-   jede 5. Stufe (5, 10, 15, …, 100) zusätzlich Tempo +10 %.
+   jede 5. Stufe (5, 10, 15, …, 250) zusätzlich Tempo +10 %.
    Die „Führungskräfte-Akademie" (globales Leiter-Upgrade) verstärkt beide
    Stufen-Schritte um +50 % (Gewinn +37,5 %, Tempo +15 %), das
    „Elite-Training" (v4.6) legt noch einmal +50 % obendrauf (zusammen:
    Gewinn +50 %, Tempo +20 % je Schritt). */
-const LEITER_MAX_STUFE = 100; /* v4.6: 100 statt 25 – Chanti hatte alle durch */
+const LEITER_MAX_STUFE = 250; /* v4.7: 250 statt 100 – Chanti hatte wieder alle durch */
 const LEITER_GEWINN_SCHRITT = 0.25; /* +25 % Gewinn je Stufe über 1 */
 const LEITER_TEMPO_SCHRITT = 0.10;  /* +10 % Tempo je volle 5 Stufen */
 /* Kosten der nächsten Stufe ab Stufe k: Einstellpreis × FAKTOR(k).
@@ -112,17 +129,23 @@ const LEITER_TEMPO_SCHRITT = 0.10;  /* +10 % Tempo je volle 5 Stufen */
    ×1,15 (bis 30), ×1,10 (bis 60), ×1,06 (bis 100). Der Faktor für die
    Stufe 100 liegt damit bei ~3,5×10^16 statt ~10^85 (alte ×5-Fortsetzung) –
    tiefe Stufen sind Langzeit-Ziele in Stunden/Tagen statt in
-   astronomischen Summen. Kein Stufen-Preis wurde gegenüber v4.5 erhöht. */
+   astronomischen Summen. Kein Stufen-Preis wurde gegenüber v4.5 erhöht.
+   v4.7: Max-Stufe 250 – hinter Stufe 100 wächst es noch sanfter weiter
+   (×1,04 bis 150, ×1,03 bis 200, ×1,02 bis 250). Die Faktoren bis
+   Stufe 100 bleiben dadurch exakt gleich (per Test geprüft); der
+   Faktor für Stufe 250 liegt bei ~3,0×10^18 (für Direktorin Dana
+   ~4,5×10^27 €, für Hühner-Hilde ~3,0×10^21 €) – Fernziele, aber in
+   derselben Größenordnung wie die späten Upgrade-Leitern. */
 const LEITER_STUFEN_KOSTEN_BASIS = 2000000000;
 const LEITER_STUFEN_KOSTEN_WACHSTUM = 5; /* gilt nur noch für die ersten Stufen (Preise der Stufen 2–6 wie in v4.5) */
 /* Wachstums-Segmente ab Stufe k (Kauf von Stufe k auf k+1): [ab k, Faktor]. */
-const LEITER_STUFEN_WACHSTUM_AB = [[5, 1.35], [15, 1.15], [30, 1.10], [60, 1.06]];
+const LEITER_STUFEN_WACHSTUM_AB = [[5, 1.35], [15, 1.15], [30, 1.10], [60, 1.06], [100, 1.04], [150, 1.03], [200, 1.02]]; /* v4.7: Segmente ab 100 ergänzt */
 function leiterStufenWachstum(k) {
   let g = LEITER_STUFEN_KOSTEN_WACHSTUM;
   for (const seg of LEITER_STUFEN_WACHSTUM_AB) if (k >= seg[0]) g = seg[1];
   return g;
 }
-/* FAKTOR(k) für k = 1..99 (Kosten der Stufe k+1 = Einstellpreis × FAKTOR(k)). */
+/* FAKTOR(k) für k = 1..249 (Kosten der Stufe k+1 = Einstellpreis × FAKTOR(k)). */
 const LEITER_STUFEN_FAKTOREN = (() => {
   const f = [0, LEITER_STUFEN_KOSTEN_BASIS];
   for (let k = 1; k < LEITER_MAX_STUFE; k++) f[k + 1] = f[k] * leiterStufenWachstum(k);
@@ -140,8 +163,18 @@ function leiterStufenFaktor(k) { return LEITER_STUFEN_FAKTOREN[k]; }
    Zusammen 60 Leiter-Upgrades. Die Reihenfolge ist Migration: Die ersten
    3 Einträge bleiben an ihren Positionen, die v4.6-Arten hängen hinten an.
    Der Personalrabatt gilt NICHT für sie (er senkt nur Einstell- und
-   Stufen-Kosten). */
-const LEITER_UPGRADE_ARTEN = [
+   Stufen-Kosten).
+   v4.7: Dahinter 60 prozedurale „Ausbaustufen" je Leiter (n = 1..60,
+   Positionen 6..65) – zusammen 66 Arten je Leiter, also 660 Leiter-
+   Upgrades + 6 Team-Upgrades = 666 gesamt. Muster wie gehabt im
+   Dreier-Wechsel: Gewinn ×3, Tempo ×2, Gewinn ×2. Die Schwellen
+   verteilen sich gleichmäßig von Stufe 83 bis zur neuen Max-Stufe 250,
+   die Preis-Faktoren wachsen ab dem Legendenbrief (10.000) sanft mit
+   ×1,3 je Ausbaustufe (letzte: ~6,9×10^10 × Einstellpreis – für
+   Direktorin Dana ~1,0×10^27 €, also in der Größenordnung ihrer
+   tiefen Stufen-Preise). Namen: „Ausbaustufe N" (siehe
+   leiterUpgradeName). */
+const LEITER_UPGRADE_ARTEN_BASIS = [
   { id: 'schulung',      stufeMin: 3,  preisFaktor: 10,    art: 'gewinn', faktor: 2 },
   { id: 'erfahrung',     stufeMin: 8,  preisFaktor: 50,    art: 'tempo',  faktor: 2 },
   { id: 'meisterbrief',  stufeMin: 15, preisFaktor: 250,   art: 'gewinn', faktor: 3 },
@@ -149,8 +182,25 @@ const LEITER_UPGRADE_ARTEN = [
   { id: 'meisterschaft', stufeMin: 50, preisFaktor: 2500,  art: 'tempo',  faktor: 2 },
   { id: 'legendenbrief', stufeMin: 75, preisFaktor: 10000, art: 'gewinn', faktor: 3 }
 ];
+const LEITER_UPGRADE_FORTSETZUNG = 60; /* v4.7: Ausbaustufen je Leiter */
+const LEITER_UPGRADE_ARTEN = (() => {
+  const liste = LEITER_UPGRADE_ARTEN_BASIS.slice();
+  for (let n = 1; n <= LEITER_UPGRADE_FORTSETZUNG; n++) {
+    const stufeMin = Math.min(LEITER_MAX_STUFE, 80 + Math.round(n * 170 / LEITER_UPGRADE_FORTSETZUNG));
+    const muster = (n - 1) % 3; /* 0: Gewinn ×3 · 1: Tempo ×2 · 2: Gewinn ×2 */
+    liste.push({
+      id: 'ausbau-' + n,
+      stufeMin,
+      preisFaktor: Math.round(10000 * Math.pow(1.3, n)),
+      art: muster === 1 ? 'tempo' : 'gewinn',
+      faktor: muster === 1 ? 2 : (muster === 0 ? 3 : 2)
+    });
+  }
+  return liste;
+})();
 /* Eigene Namen je Leiter und Art: [Schulung, Erfahrung, Meisterbrief,
-   Vertiefung, Meisterschaft, Legendenbrief] je Leiter-Index. */
+   Vertiefung, Meisterschaft, Legendenbrief] je Leiter-Index.
+   Die 60 Ausbaustufen (v4.7) heißen systematisch „Ausbaustufe N". */
 const LEITER_UPGRADE_NAMEN = [
   ['Eierkunde-Schulung',        'Erfahrung: Sammelrunde im Schlaf', 'Meisterbrief der Legehennen',   'Vertiefung: Lege-Rhythmus',        'Meisterschaft: Flinke Hände',       'Legendenbrief der Legehennen'],
   ['Marktverkauf-Schulung',     'Erfahrung: Markt im Schlaf',       'Meisterbrief des Markthandels', 'Vertiefung: Kundenflüsterer',      'Meisterschaft: Markt-Turbo',        'Legendenbrief des Markthandels'],
@@ -163,7 +213,10 @@ const LEITER_UPGRADE_NAMEN = [
   ['Maschinentechnik-Schulung', 'Erfahrung: Schrauben im Schlaf',   'Meisterbrief der Landtechnik',  'Vertiefung: Präzisions-Schrauben', 'Meisterschaft: Werkstatt-Turbo',    'Legendenbrief der Landtechnik'],
   ['Management-Schulung',       'Erfahrung: Konzern im Schlaf',     'Meisterbrief der Konzernführung', 'Vertiefung: Konzern-Strategie',  'Meisterschaft: Management-Turbo',   'Legendenbrief der Konzernführung']
 ];
-function leiterUpgradeName(i, a) { return LEITER_UPGRADE_NAMEN[i][a]; }
+function leiterUpgradeName(i, a) {
+  if (a < LEITER_UPGRADE_NAMEN[i].length) return LEITER_UPGRADE_NAMEN[i][a];
+  return 'Ausbaustufe ' + (a - LEITER_UPGRADE_NAMEN[i].length + 1); /* v4.7: prozedurale Fortsetzung */
+}
 function leiterUpgradeText(a) {
   const art = LEITER_UPGRADE_ARTEN[a];
   return (art.art === 'gewinn' ? 'Gewinn seines Betriebs ×' : 'Tempo seines Betriebs ×') + art.faktor +
@@ -409,13 +462,21 @@ const ENGEL_BONUS_PRO = 0.02; /* +2 % Ertrag je aktivem Engel (Basis-Stufe) */
    effekt.betrieb: wirkt nur auf diesen Betrieb (Gewinn ×5).
    Die ersten 15 Einträge sind die handgebauten v3-Upgrades (IDs = Migration!),
    in v4 prozedural auf 150 fortgesetzt (Muster: Gewinn ×3, Tempo ×2,
-   Betriebs-×5 im Wechsel der Betriebe, Engel-Satz-Stufen bis +40 %).
+   Betriebs-×5 im Wechsel der Betriebe, Engel-Satz-Stufen bis +40 %),
+   in v4.7 mit derselben Logik auf 1.500 verlängert.
    Preise: bis v4.5 durchgehend 2.500 × 1,32^m – das letzte Engelwerk
    kostete damit ~10^19 Engel („utopisch groß", in keiner Spielzeit
    erreichbar). Seit v4.6 wächst der Preis nur bis Schritt 6 im
    ×1,32-Raster (wie bisher, 13.225 Engel) und danach sanft mit ×1,03
    je Schritt – das letzte Engelwerk kostet so ~600.000 Engel, ein
-   ehrliches Fernziel für Langzeit-Spieler. Kein Preis wurde erhöht. */
+   ehrliches Fernziel für Langzeit-Spieler. Kein Preis wurde erhöht.
+   v4.7: Dieselbe Generator-Logik läuft bis 1.500 weiter (Effekt-
+   Rotation und Preis-Raster unverändert, Engel-Satz weiter bei +40 %
+   gedeckelt). Zwischenpreise: Engelwerk 500 ≈ 1,9×10^10 Engel,
+   Engelwerk 1.000 ≈ 4,9×10^16 Engel, Engelwerk 1.500 ≈ 1,3×10^23
+   Engel – der ferne Schwanz ist ein Langzeit-Ziel für Extrem-Stände
+   wie Chanties (10^69 Engel), die ersten 150 Preise sind exakt die
+   aus v4.6 (Bestandsschutz). */
 const ENGEL_UPGRADES_BASIS = [
   { id: 'giesskanne',  name: 'Goldene Gießkanne',     icon: '🌟', preis: 10,   text: 'Alle Gewinne ×3', effekt: { gewinn: 3 } },
   { id: 'turbo',       name: 'Turbo-Dünger',          icon: '⚡', preis: 25,   text: 'Alle Tempos ×2 – jeder Zyklus dauert nur halb so lang', effekt: { tempo: 2 } },
@@ -433,7 +494,7 @@ const ENGEL_UPGRADES_BASIS = [
   { id: 'regenbogen',  name: 'Regenbogen-Brücke',     icon: '🌈', preis: 1500, text: 'Alle Gewinne ×3', effekt: { gewinn: 3 } },
   { id: 'thron',       name: 'Himmelsthron',          icon: '👑', preis: 2500, text: 'Jeder aktive Engel gibt +10 % statt +2 % (ersetzt schwächere Engel-Sätze, nicht zusätzlich)', effekt: { engelSatz: 0.10 } }
 ];
-const ENGEL_STUFEN_GESAMT = 150;
+const ENGEL_STUFEN_GESAMT = 1500; /* v4.7: 1.500 statt 150 – Generator-Logik unverändert weitergelaufen */
 const ENGEL_UPGRADES = (() => {
   const liste = ENGEL_UPGRADES_BASIS.slice();
   const ikonen = ['🌟', '⚡', '✨', '🚜', '☁️', '🌈', '😇', '👑'];
@@ -458,6 +519,16 @@ const ENGEL_UPGRADES = (() => {
   return liste;
 })();
 
+/* Effekt-Teillisten (v4.7, reine Rechen-Optimierung): Die Faktor-Funktionen
+   unten laufen bei 1.500 Engel-Upgrades sonst je Aufruf über die ganze
+   Liste. Sie durchsuchen jetzt nur die Werke ihrer eigenen Effekt-Art –
+   die Reihenfolge der Multiplikationen (und damit jedes Ergebnis) bleibt
+   exakt gleich, es entfallen nur die von vornherein nicht passenden
+   Einträge. */
+const ENGEL_WERKE_GEWINN = ENGEL_UPGRADES.filter(eu => eu.effekt && eu.effekt.gewinn);
+const ENGEL_WERKE_TEMPO = ENGEL_UPGRADES.filter(eu => eu.effekt && eu.effekt.tempo);
+const ENGEL_WERKE_SATZ = ENGEL_UPGRADES.filter(eu => eu.effekt && eu.effekt.engelSatz);
+
 /* ---------- Spielstand ---------- */
 
 function neuerSpielstand() {
@@ -473,7 +544,7 @@ function neuerSpielstand() {
     betriebe: BETRIEBE.map(() => ({ anlagen: 0, zyklusStart: null })),
     leiter: BETRIEBE.map(() => false),
     leiterStufen: BETRIEBE.map(() => 1),              /* v4.4: Stufe 1 = altes Verhalten, kein Zusatzeffekt */
-    leiterUpgrades: BETRIEBE.map(() => LEITER_UPGRADE_ARTEN.map(() => false)), /* v4.4: 3 je Leiter */
+    leiterUpgrades: BETRIEBE.map(() => LEITER_UPGRADE_ARTEN.map(() => false)), /* v4.4: je Leiter eine Liste über alle Upgrade-Arten (v4.7: 66) */
     leiterGlobalUpgrades: LEITER_GLOBAL_UPGRADES.reduce((o, g) => { o[g.id] = false; return o; }, {}), /* v4.4 */
     upgrades: BETRIEBE.map(() => UPGRADE_SCHWELLEN.map(() => false)),
     tempoUpgrades: BETRIEBE.map(() => TEMPO_UPGRADE_SCHWELLEN.map(() => false)),
@@ -586,8 +657,8 @@ function spielstandSicher(ro) {
 /* Basis-Satz je aktivem Engel aus den Engel-Upgrades (Stufen: höchster gilt). */
 function engelSatzStufe(s) {
   let satz = ENGEL_BONUS_PRO;
-  for (const eu of ENGEL_UPGRADES) {
-    if (eu.effekt && eu.effekt.engelSatz && s.engelUpgrades && s.engelUpgrades[eu.id]) {
+  for (const eu of ENGEL_WERKE_SATZ) {
+    if (s.engelUpgrades && s.engelUpgrades[eu.id]) {
       satz = Math.max(satz, eu.effekt.engelSatz);
     }
   }
@@ -668,7 +739,7 @@ function naechsterGlobalSpezial(gesamt) {
 
 /* ---------- Leiter-Faktoren (v4.4) ---------- */
 
-/* Aktuelle Stufe eines Leiters (1..25). Alte Stände ohne das Feld → Stufe 1. */
+/* Aktuelle Stufe eines Leiters (1..250). Alte Stände ohne das Feld → Stufe 1. */
 function leiterStufe(s, i) {
   if (!Array.isArray(s.leiterStufen)) return 1;
   const st = Math.floor(s.leiterStufen[i] || 1);
@@ -714,8 +785,8 @@ function tempoFaktor(s, i) {
   s.tempoUpgrades[i].forEach(g => { if (g) f *= 2; });
   s.globalUpgrades.forEach((g, j) => { if (g && GLOBAL_UPGRADES[j].art === 'tempo') f *= 2; });
   f *= globalSpezialFaktoren(gesamtAnlagen(s)).tempo;
-  for (const eu of ENGEL_UPGRADES) {
-    if (eu.effekt && eu.effekt.tempo && s.engelUpgrades && s.engelUpgrades[eu.id]) f *= eu.effekt.tempo;
+  for (const eu of ENGEL_WERKE_TEMPO) {
+    if (s.engelUpgrades && s.engelUpgrades[eu.id]) f *= eu.effekt.tempo;
   }
   f *= leiterTempoFaktor(s, i); /* v4.4: Leiter-Ausbau */
   return f;
@@ -736,8 +807,8 @@ function gewinnFaktor(s, i) {
   s.upgrades[i].forEach((g, j) => { if (g) f *= UPGRADE_FAKTOREN[j]; });
   s.globalUpgrades.forEach((g, j) => { if (g && GLOBAL_UPGRADES[j].art === 'gewinn') f *= (GLOBAL_UPGRADES[j].faktor || 3); });
   f *= globalSpezialFaktoren(gesamtAnlagen(s)).gewinn;
-  for (const eu of ENGEL_UPGRADES) {
-    if (eu.effekt && eu.effekt.gewinn && s.engelUpgrades && s.engelUpgrades[eu.id] &&
+  for (const eu of ENGEL_WERKE_GEWINN) {
+    if (s.engelUpgrades && s.engelUpgrades[eu.id] &&
         (eu.effekt.betrieb === undefined || eu.effekt.betrieb === i)) f *= eu.effekt.gewinn;
   }
   f *= leiterGewinnFaktor(s, i); /* v4.4: Leiter-Ausbau */
@@ -883,8 +954,8 @@ function leiterGlobalKaufen(s, id) {
   return true;
 }
 
-/* Zähler für den Leiter-Ausbau: 60 Leiter-Upgrades (6 je Leiter, v4.6)
-   + 6 globale Leiter-Upgrades (Team-Upgrades).
+/* Zähler für den Leiter-Ausbau: 660 Leiter-Upgrades (66 je Leiter, v4.7)
+   + 6 globale Leiter-Upgrades (Team-Upgrades) = 666 gesamt.
    Wird getrennt vom großen Cash-Upgrade-Zähler (1.645) ausgewiesen. */
 function leiterUpgradesZaehler(s) {
   let gekauft = 0;
@@ -1493,7 +1564,7 @@ const API = {
   SPEZIAL_MEILENSTEINE, GLOBAL_SPEZIAL,
   UPGRADE_SCHWELLEN, UPGRADE_FAKTOREN, upgradePreisFaktor, upgradeName,
   TEMPO_UPGRADE_SCHWELLEN, tempoUpgradePreisFaktor, tempoUpgradeName, TEMPO_UPGRADE_NAMEN,
-  UPGRADE_NAMEN, GLOBAL_UPGRADES, globalUpgradeText, ENGEL_NENNER, ENGEL_BONUS_PRO, ENGEL_UPGRADES,
+  UPGRADE_NAMEN, GLOBAL_UPGRADES, globalUpgradeText, ENGEL_NENNER, ENGEL_BONUS_PRO, ENGEL_UPGRADES, ENGEL_STUFEN_GESAMT,
   neuerSpielstand, spielstandSicher, engelFaktor, engelBonusPro, engelSatzStufe, engelWirkungGeld,
   ENGEL_SOFT_CAP, engelWirksam, engelWirksamAnzahl, formatProzent,
   leiterStufe, leiterGlobalGekauft, eingestellteLeiter, leiterGewinnSchritt, leiterTempoSchritt,
