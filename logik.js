@@ -30,7 +30,30 @@
    (Positionen 140–144), damit alle bisherigen Positionen gleich bleiben.
    Dazu ein Tagesbonus (1× pro Berliner Kalendertag: eine Stunde Verdienst
    der laufenden Betriebe, sonst ein Mindestbetrag) und ein Erfolge-System
-   mit 20 Erfolgen, das Hof-Übergaben übersteht. */
+   mit 20 Erfolgen, das Hof-Übergaben übersteht.
+   v4.6 (26.12.2026, Chanties Kritik „die Zahlen sind utopisch groß –
+   richte dich an den anderen Spielen aus, mehr Leiter-Updates, Gold-Status"):
+   ZAHLEN NEU AUSGERICHTET nach dem Vorbild Adventure Capitalist (dort:
+   Engel = 150 × √(Verdienst/10^15), +2 % je Engel, Upgrade-Preise wachsen
+   ungefähr so schnell wie der Verdienst, den sie freischalten): Die
+   utopischen Preis-Leitern wurden abgeflacht – Leiter-Stufen wachsen nach
+   den ersten Stufen nur noch sanft (Stufe 100 statt 25), die 5 globalen
+   Upgrades aus v4.5 kosten 100× weniger und öffnen bei erreichbaren
+   Anlagen-Zahlen, die prozedurale Global-Leiter wächst mit ×3 statt ×60
+   je Art-Schritt, die Engel-Werk-Preise flachen nach dem 6. Schritt auf
+   ×1,03 ab, die tiefen Betriebs-Upgrade-Preise wachsen langsamer.
+   BESTANDSSCHUTZ: Kein Preis wurde erhöht, kein gekaufter Effekt
+   abgeschwächt – bestehende Spielstände stehen nach der Migration
+   nirgendwo schlechter da (per Test geprüft). Dazu: Leiter-Stufen bis
+   100, 3 weitere Upgrades je Leiter (60 gesamt), 3 weitere Team-Upgrades
+   (6 gesamt) und der neue 👑 GOLD-STATUS: 7 Ränge nach Lebenszeit-
+   Verdienst (Bronze → Legende) mit dauerhaftem Gewinn-Bonus, der
+   Hof-Übergaben übersteht. NACHTRAG (Chantis Screenshot aus v4.5):
+   Zahlenformat ohne Obergrenze (Einheiten bis 10^123, nie Ziffern-
+   ketten oder e+-Schreibweise), Layout-Schutz für lange Zahlen und
+   ein Engel-SOFT-CAP: Bis 1.000 Engel zählt jeder voll, darüber
+   wächst die wirksame Engel-Zahl nur noch logarithmisch – Chanties
+   ~10^20 aktive Engel zeigten sonst „+1,09…e+61 %" Bonus an. */
 'use strict';
 
 /* ---------- Konstanten ---------- */
@@ -66,64 +89,79 @@ const LEITER = [
   { name: 'Direktorin Dana', icon: '👩‍💼', preis: 1500000000 }
 ];
 
-/* ---------- Leiter-Ausbau (v4.4) ----------
+/* ---------- Leiter-Ausbau (v4.4, in v4.6 stark erweitert) ----------
    Jeder eingestellte Leiter hat eine Stufe von 1 bis LEITER_MAX_STUFE.
    Stufe 1 = exakt das alte Verhalten (nur Dauerlauf, KEIN Zusatzeffekt).
    Jede weitere Stufe gibt seinem Betrieb Gewinn +25 % (eigener Faktor),
-   jede 5. Stufe (5, 10, 15, 20, 25) zusätzlich Tempo +10 %.
-   Kosten der nächsten Stufe ab Stufe k: Einstellpreis × KOSTEN_BASIS × 5^(k−1)
-   (zur Kalibrierung von Basis und Wachstum siehe LEITER_STUFEN_KOSTEN_BASIS unten).
+   jede 5. Stufe (5, 10, 15, …, 100) zusätzlich Tempo +10 %.
    Die „Führungskräfte-Akademie" (globales Leiter-Upgrade) verstärkt beide
-   Stufen-Schritte um +50 % (Gewinn +37,5 %, Tempo +15 %). */
-const LEITER_MAX_STUFE = 25;
+   Stufen-Schritte um +50 % (Gewinn +37,5 %, Tempo +15 %), das
+   „Elite-Training" (v4.6) legt noch einmal +50 % obendrauf (zusammen:
+   Gewinn +50 %, Tempo +20 % je Schritt). */
+const LEITER_MAX_STUFE = 100; /* v4.6: 100 statt 25 – Chanti hatte alle durch */
 const LEITER_GEWINN_SCHRITT = 0.25; /* +25 % Gewinn je Stufe über 1 */
 const LEITER_TEMPO_SCHRITT = 0.10;  /* +10 % Tempo je volle 5 Stufen */
-/* Kosten-Basis der Stufen: nächste Stufe ab Stufe k kostet
-   Einstellpreis × LEITER_STUFEN_KOSTEN_BASIS × WACHSTUM^(k−1).
-   KALIBRIERUNG v4.4 (per Balancing-Simulation, ehrlich dokumentiert):
-   Der Bauplan sah Einstellpreis × 2^(Stufe−1) × 0,5 vor (Stufe 2 = 0,5×
-   Einstellpreis, Verdopplung je Stufe). Das hat die Simulation klar
-   verworfen: Die Einstellpreise (1.000 € bis 1,5 Mrd. €) sind am frühen
-   Spiel ausgerichtet, der Runden-Verdienst wächst aber auf ~1,25×10^20 €
-   (25 Engel) – alle 24 Stufen aller Leiter hätten zusammen nur ~1,6×10^16 €
-   gekostet. Der Optimal-Bot maximierte jeden Leiter fast sofort:
-   1. Übergabe nach 4,5 Min. (ohne Ausbau: 33,6 Min.), 20.336 Engel in
-   8 Std. (ohne Ausbau: 3.351) – eine klare Trivialisierung. Auch reine
-   Preiserhöhungen bei Verdopplung halfen kaum (Basis 300.000 → 20,9 Min.),
-   weil der Verdienst im Runden-Endspurt jede am Einstellpreis verankerte
-   Verdopplungs-Leiter aufsaugt. Deshalb: Basis 2×10^9 und Wachstum ×5 je
-   Stufe (wie die ×5-Leitern der Betriebs-Upgrades). Ergebnis der
-   Simulation: 1. Übergabe nach 30,4 Min. (Korridor 30–75 Min. eingehalten),
-   Stufen 2–9 in Runde 1 (günstige Leiter weiter, teure weniger),
-   Meisterbrief (ab Stufe 15) und tiefe Stufen bleiben Ziele für spätere
-   Runden. Die Struktur des Bauplans (25 Stufen, +25 %/+10 % je Stufe,
-   Voraussetzungen, Sammel-Knopf) ist unverändert. */
+/* Kosten der nächsten Stufe ab Stufe k: Einstellpreis × FAKTOR(k).
+   KALIBRIERUNG v4.4 (historisch): Basis 2×10^9 und Wachstum ×5 je Stufe –
+   mit der ×5-Leiter kostete die Stufe 25 aber schon Einstellpreis ×
+   1,2×10^26 (für Direktorin Dana ~10^35 €) – „utopisch groß" (Chanti,
+   v4.6). NEU in v4.6: Die Stufen 2–6 behalten exakt die alten Preise
+   (Basis × 5^(k−1) – so bleibt das frühe Spiel unverändert und die
+   1. Übergabe im Korridor), danach flacht das Wachstum wie bei der
+   Vorlage Adventure Capitalist deutlich ab: ×1,35 (bis Stufe 15),
+   ×1,15 (bis 30), ×1,10 (bis 60), ×1,06 (bis 100). Der Faktor für die
+   Stufe 100 liegt damit bei ~3,5×10^16 statt ~10^85 (alte ×5-Fortsetzung) –
+   tiefe Stufen sind Langzeit-Ziele in Stunden/Tagen statt in
+   astronomischen Summen. Kein Stufen-Preis wurde gegenüber v4.5 erhöht. */
 const LEITER_STUFEN_KOSTEN_BASIS = 2000000000;
-const LEITER_STUFEN_KOSTEN_WACHSTUM = 5;
+const LEITER_STUFEN_KOSTEN_WACHSTUM = 5; /* gilt nur noch für die ersten Stufen (Preise der Stufen 2–6 wie in v4.5) */
+/* Wachstums-Segmente ab Stufe k (Kauf von Stufe k auf k+1): [ab k, Faktor]. */
+const LEITER_STUFEN_WACHSTUM_AB = [[5, 1.35], [15, 1.15], [30, 1.10], [60, 1.06]];
+function leiterStufenWachstum(k) {
+  let g = LEITER_STUFEN_KOSTEN_WACHSTUM;
+  for (const seg of LEITER_STUFEN_WACHSTUM_AB) if (k >= seg[0]) g = seg[1];
+  return g;
+}
+/* FAKTOR(k) für k = 1..99 (Kosten der Stufe k+1 = Einstellpreis × FAKTOR(k)). */
+const LEITER_STUFEN_FAKTOREN = (() => {
+  const f = [0, LEITER_STUFEN_KOSTEN_BASIS];
+  for (let k = 1; k < LEITER_MAX_STUFE; k++) f[k + 1] = f[k] * leiterStufenWachstum(k);
+  return f;
+})();
+function leiterStufenFaktor(k) { return LEITER_STUFEN_FAKTOREN[k]; }
 
-/* 3 einmalige Upgrades je Leiter (Geld), an seine Stufe geknüpft:
+/* Einmalige Upgrades je Leiter (Geld), an seine Stufe geknüpft:
    (a) Schulung – Gewinn ×2, ab Stufe 3, 10× Einstellpreis
    (b) Erfahrung – Tempo ×2, ab Stufe 8, 50× Einstellpreis
    (c) Meisterbrief – Gewinn ×3, ab Stufe 15, 250× Einstellpreis
-   Zusammen 30 Leiter-Upgrades. Der Personalrabatt gilt NICHT für sie
-   (er senkt nur Einstell- und Stufen-Kosten). */
+   (d) Vertiefung – Gewinn ×3, ab Stufe 30, 500× Einstellpreis (v4.6)
+   (e) Meisterschaft – Tempo ×2, ab Stufe 50, 2.500× Einstellpreis (v4.6)
+   (f) Legendenbrief – Gewinn ×3, ab Stufe 75, 10.000× Einstellpreis (v4.6)
+   Zusammen 60 Leiter-Upgrades. Die Reihenfolge ist Migration: Die ersten
+   3 Einträge bleiben an ihren Positionen, die v4.6-Arten hängen hinten an.
+   Der Personalrabatt gilt NICHT für sie (er senkt nur Einstell- und
+   Stufen-Kosten). */
 const LEITER_UPGRADE_ARTEN = [
-  { id: 'schulung',     stufeMin: 3,  preisFaktor: 10,  art: 'gewinn', faktor: 2 },
-  { id: 'erfahrung',    stufeMin: 8,  preisFaktor: 50,  art: 'tempo',  faktor: 2 },
-  { id: 'meisterbrief', stufeMin: 15, preisFaktor: 250, art: 'gewinn', faktor: 3 }
+  { id: 'schulung',      stufeMin: 3,  preisFaktor: 10,    art: 'gewinn', faktor: 2 },
+  { id: 'erfahrung',     stufeMin: 8,  preisFaktor: 50,    art: 'tempo',  faktor: 2 },
+  { id: 'meisterbrief',  stufeMin: 15, preisFaktor: 250,   art: 'gewinn', faktor: 3 },
+  { id: 'vertiefung',    stufeMin: 30, preisFaktor: 500,   art: 'gewinn', faktor: 3 },
+  { id: 'meisterschaft', stufeMin: 50, preisFaktor: 2500,  art: 'tempo',  faktor: 2 },
+  { id: 'legendenbrief', stufeMin: 75, preisFaktor: 10000, art: 'gewinn', faktor: 3 }
 ];
-/* Eigene Namen je Leiter und Art: [Schulung, Erfahrung, Meisterbrief] je Leiter-Index. */
+/* Eigene Namen je Leiter und Art: [Schulung, Erfahrung, Meisterbrief,
+   Vertiefung, Meisterschaft, Legendenbrief] je Leiter-Index. */
 const LEITER_UPGRADE_NAMEN = [
-  ['Eierkunde-Schulung',        'Erfahrung: Sammelrunde im Schlaf', 'Meisterbrief der Legehennen'],
-  ['Marktverkauf-Schulung',     'Erfahrung: Markt im Schlaf',       'Meisterbrief des Markthandels'],
-  ['Getreidekunde-Schulung',    'Erfahrung: Ernte im Schlaf',       'Meisterbrief des Getreidebaus'],
-  ['Maiskunde-Schulung',        'Erfahrung: Mais im Schlaf',        'Meisterbrief des Maisbaus'],
-  ['Viehhaltungs-Schulung',     'Erfahrung: Stall im Schlaf',       'Meisterbrief der Viehhaltung'],
-  ['Imker-Schulung',            'Erfahrung: Bienen im Schlaf',      'Meisterbrief der Imkerei'],
-  ['Weinbau-Schulung',          'Erfahrung: Reben im Schlaf',       'Meisterbrief des Weinbaus'],
-  ['Molkerei-Schulung',         'Erfahrung: Molkerei im Schlaf',    'Meisterbrief der Molkerei'],
-  ['Maschinentechnik-Schulung', 'Erfahrung: Schrauben im Schlaf',   'Meisterbrief der Landtechnik'],
-  ['Management-Schulung',       'Erfahrung: Konzern im Schlaf',     'Meisterbrief der Konzernführung']
+  ['Eierkunde-Schulung',        'Erfahrung: Sammelrunde im Schlaf', 'Meisterbrief der Legehennen',   'Vertiefung: Lege-Rhythmus',        'Meisterschaft: Flinke Hände',       'Legendenbrief der Legehennen'],
+  ['Marktverkauf-Schulung',     'Erfahrung: Markt im Schlaf',       'Meisterbrief des Markthandels', 'Vertiefung: Kundenflüsterer',      'Meisterschaft: Markt-Turbo',        'Legendenbrief des Markthandels'],
+  ['Getreidekunde-Schulung',    'Erfahrung: Ernte im Schlaf',       'Meisterbrief des Getreidebaus', 'Vertiefung: Korn-Analyse',         'Meisterschaft: Ernte-Turbo',        'Legendenbrief des Getreidebaus'],
+  ['Maiskunde-Schulung',        'Erfahrung: Mais im Schlaf',        'Meisterbrief des Maisbaus',     'Vertiefung: Mais-Genetik',         'Meisterschaft: Kolben-Turbo',       'Legendenbrief des Maisbaus'],
+  ['Viehhaltungs-Schulung',     'Erfahrung: Stall im Schlaf',       'Meisterbrief der Viehhaltung',  'Vertiefung: Herden-Feintuning',    'Meisterschaft: Stall-Turbo',        'Legendenbrief der Viehhaltung'],
+  ['Imker-Schulung',            'Erfahrung: Bienen im Schlaf',      'Meisterbrief der Imkerei',      'Vertiefung: Schwarm-Verstehen',    'Meisterschaft: Bienen-Turbo',       'Legendenbrief der Imkerei'],
+  ['Weinbau-Schulung',          'Erfahrung: Reben im Schlaf',       'Meisterbrief des Weinbaus',     'Vertiefung: Reben-Feinschnitt',    'Meisterschaft: Lese-Turbo',         'Legendenbrief des Weinbaus'],
+  ['Molkerei-Schulung',         'Erfahrung: Molkerei im Schlaf',    'Meisterbrief der Molkerei',     'Vertiefung: Milch-Feintuning',     'Meisterschaft: Abfüll-Turbo',       'Legendenbrief der Molkerei'],
+  ['Maschinentechnik-Schulung', 'Erfahrung: Schrauben im Schlaf',   'Meisterbrief der Landtechnik',  'Vertiefung: Präzisions-Schrauben', 'Meisterschaft: Werkstatt-Turbo',    'Legendenbrief der Landtechnik'],
+  ['Management-Schulung',       'Erfahrung: Konzern im Schlaf',     'Meisterbrief der Konzernführung', 'Vertiefung: Konzern-Strategie',  'Meisterschaft: Management-Turbo',   'Legendenbrief der Konzernführung']
 ];
 function leiterUpgradeName(i, a) { return LEITER_UPGRADE_NAMEN[i][a]; }
 function leiterUpgradeText(a) {
@@ -136,9 +174,13 @@ function leiterUpgradeText(a) {
    Voraussetzung: so viele Leiter eingestellt. Der Personalrabatt wirkt nur
    auf künftige Käufe (Einstellung + Stufen), nie rückwirkend. */
 const LEITER_GLOBAL_UPGRADES = [
-  { id: 'akademie',       name: 'Führungskräfte-Akademie', preis: 100000000,  minLeiter: 5, text: 'Alle Leiter-Stufen-Effekte +50 % stärker (Gewinn-Schritt +37,5 % statt +25 %, Tempo-Schritt +15 % statt +10 %)' },
-  { id: 'personalrabatt', name: 'Personalrabatt',          preis: 10000000,   minLeiter: 2, text: 'Alle Leiter-Einstell- und Stufen-Kosten −25 % (nur für künftige Käufe, keine Rückerstattung)' },
-  { id: 'zweite-schicht', name: 'Zweite Schicht',          preis: 1000000000, minLeiter: 8, text: 'Betriebe mit Leiter produzieren offline doppelt so schnell' }
+  { id: 'akademie',       name: 'Führungskräfte-Akademie', preis: 100000000,  minLeiter: 5,  text: 'Alle Leiter-Stufen-Effekte +50 % stärker (Gewinn-Schritt +37,5 % statt +25 %, Tempo-Schritt +15 % statt +10 %)' },
+  { id: 'personalrabatt', name: 'Personalrabatt',          preis: 10000000,   minLeiter: 2,  text: 'Alle Leiter-Einstell- und Stufen-Kosten −25 % (nur für künftige Käufe, keine Rückerstattung)' },
+  { id: 'zweite-schicht', name: 'Zweite Schicht',          preis: 1000000000, minLeiter: 8,  text: 'Betriebe mit Leiter produzieren offline doppelt so schnell' },
+  /* v4.6: 3 weitere Team-Upgrades (IDs ans Ende gehängt = Migration bleibt positionsgleich). */
+  { id: 'stufenrabatt',   name: 'Stufen-Rabatt',           preis: 500000000000,    minLeiter: 4,  text: 'Alle Leiter-Stufen kosten 25 % weniger (wirkt zusätzlich zum Personalrabatt – zusammen −43,75 %)' },
+  { id: 'elite-training', name: 'Elite-Training',          preis: 5000000000000,   minLeiter: 6,  text: 'Alle Leiter-Stufen-Effekte noch einmal +50 % stärker (mit der Akademie zusammen: Gewinn-Schritt +50 %, Tempo-Schritt +20 %)' },
+  { id: 'nacht-team',     name: 'Nacht-Team',              preis: 50000000000000,  minLeiter: 10, text: 'Betriebe mit Leiter produzieren offline dreifach so schnell (mit der Zweiten Schicht zusammen; ohne sie doppelt)' }
 ];
 
 /* Meilensteine je Betrieb: abwechselnd Tempo ×2 und Gewinn ×2, bis 1.000 Anlagen.
@@ -203,7 +245,13 @@ const UPGRADE_FAKTOREN = (() => {
   for (let j = f.length; j < UPGRADE_STUFEN_GESAMT; j++) f.push((j + 1) % 5 === 0 ? 7 : 3);
   return f;
 })();
-function upgradePreisFaktor(j) { return 10 * Math.pow(5, j); }
+/* Preis-Faktor der Gewinn-Stufen: Stufen 1–13 (j = 0..12) wie bisher
+   10 × 5^j, danach (v4.6, Zahlen-Neuausrichtung) nur noch ×2,2 je Stufe
+   statt ×5 – die alte ×5-Leiter erreichte bei Stufe 120 Faktor 10×5^119
+   (~10^84, „utopisch groß"). Kein Preis der Stufen 1–13 ändert sich. */
+function upgradePreisFaktor(j) {
+  return j <= 12 ? 10 * Math.pow(5, j) : 10 * Math.pow(5, 12) * Math.pow(2.2, j - 12);
+}
 const UPGRADE_NAMEN = [
   ['Gute Legehennen', 'Sonnengereifte Tomaten', 'Goldene Weizengarben', 'Süßer Silomais', 'Glückliche Kühe', 'Blütenhonig-Linie', 'Edle Rebsorten', 'Frische Vollmilch-Linie', 'Präzisions-Traktoren', 'Eigene Vertriebsflotte'],
   ['Doppelter Legeplatz', 'Marktstand XL', 'Mähdrescher-Flotte', 'Bewässerungsanlage', 'Melkroboter', 'Imker-Team', 'Keller-Ausbau', 'Käserei-Anbau', 'Montageband II', 'Regionale Filialen'],
@@ -233,7 +281,12 @@ function upgradeName(i, j) {
 const TEMPO_UPGRADE_SCHWELLEN_BASIS = [50, 200, 500];
 const TEMPO_UPGRADE_STUFEN_GESAMT = 30;
 const TEMPO_UPGRADE_SCHWELLEN = schwellenFortsetzen(TEMPO_UPGRADE_SCHWELLEN_BASIS, TEMPO_UPGRADE_STUFEN_GESAMT);
-function tempoUpgradePreisFaktor(j) { return 500 * Math.pow(50, j); }
+/* Preis-Faktor der Tempo-Stufen: Stufen 1–4 (j = 0..3) wie bisher
+   500 × 50^j, danach (v4.6) nur noch ×2,5 je Stufe statt ×50 – die alte
+   Leiter endete bei Faktor 500×50^29 (~10^52). Stufen 1–4 unverändert. */
+function tempoUpgradePreisFaktor(j) {
+  return j <= 3 ? 500 * Math.pow(50, j) : 500 * Math.pow(50, 3) * Math.pow(2.5, j - 3);
+}
 const TEMPO_UPGRADE_NAMEN = [
   ['Schnelle Sammelrunde', 'Gemüse-Blitzernte', 'Express-Aussaat', 'Turbo-Bewässerung', 'Melk-Express', 'Imker-Sprintteam', 'Lese-Blitztrupp', 'Abfüll-Turbo', 'Fließband-Tempo Plus', 'Express-Vertriebswege'],
   ['Förderband-System', 'Kühllogistik-Blitz', 'Dresch-Express', 'Ernte-Rennteam', 'Weide-Shuttle', 'Schleuder-Turbo', 'Keller-Expresslift', 'Tankwagen-Flotte', 'Roboter-Fließband', 'Fracht-Drehkreuz'],
@@ -251,7 +304,12 @@ function tempoUpgradeName(i, j) {
    Die ersten 14 Einträge sind die v3-Upgrades (Reihenfolge = Migration!),
    in v4 prozedural auf 140 fortgesetzt: Schwellen geometrisch bis
    höchstens 950.000 (rechnerisch möglich: 10 Betriebe × 99.999 = 999.990),
-   Arten im Wechsel Gewinn/Gewinn/Tempo/Engel, Preise im ×60-Raster je Art. */
+   Arten im Wechsel Gewinn/Gewinn/Tempo/Engel. Preise je Art-Schritt:
+   bis v4.5 ×60 (letzte Gewinn-Stufe ~10^104 € – „utopisch groß"),
+   seit v4.6 nur noch ×3 – das entspricht dem Verdienst-Wachstum, das
+   ein Gewinn-Upgrade selbst freischaltet (×3), wie bei der Vorlage
+   Adventure Capitalist: Jede weitere Stufe bleibt damit in ähnlicher
+   Spar-Zeit erreichbar statt exponentiell wegzulaufen. */
 const GLOBAL_UPGRADES_BASIS = [
   { name: 'Starke Gemeinschaft',       schwelle: 25,    preis: 500000,             art: 'gewinn' },
   { name: 'Genossenschafts-Netz',      schwelle: 100,   preis: 50000000,           art: 'gewinn' },
@@ -288,7 +346,7 @@ const GLOBAL_UPGRADES_KERN = (() => {
     const eintrag = {
       name: namen[art] + ' ' + (liste.length + 1),
       schwelle: t,
-      preis: basisPreis[art] * Math.pow(60, zaehler[art]),
+      preis: basisPreis[art] * Math.pow(3, zaehler[art]), /* v4.6: ×3 statt ×60 (siehe Kopf-Kommentar der globalen Upgrades) */
       art
     };
     if (art === 'engel') eintrag.bonus = (zaehler.engel % 5 === 0) ? 0.02 : 0.01;
@@ -299,27 +357,29 @@ const GLOBAL_UPGRADES_KERN = (() => {
 /* v4.5: 5 neue globale Upgrades mit eigenen Namen. Sie werden ANS ENDE der
    Liste gehängt (Positionen 140–144), damit die Positionen 0–139 aller
    bestehenden Spielstände exakt gleich bleiben (Migration verlustfrei).
-   PREIS-KALIBRIERUNG (per Balancing-Simulation plausibilisiert, Bot spielt
-   optimal und sieht die offenen Upgrades wie die App nach Schwelle
-   sortiert): Mit den ursprünglich vorgesehenen Preisen (Marketing 5×10^14,
-   Express 5×10^16, Forschung 5×10^15, KI 5×10^17, Goldene Zeiten 5×10^19)
-   fiel die 1. Übergabe in der Simulation auf 18,0 Min. (Korridor 30–75)
-   und die Engel-Ausbeute explodierte auf 17.089 in 8 Std. (v4.4: 6.492) –
-   die neuen Upgrades wirken auf ALLE Betriebe und wären damit schon in
-   Runde 1 fast geschenkt gewesen (Runden-Verdienst bis zur Übergabe:
-   ~1,25×10^20 €). Deshalb wurde die Preis-Leiter um je 5 Zehnerpotenzen
-   angehoben und bleibt sauber steigend:
-   5×10^19 < 5×10^20 < 5×10^21 < 5×10^22 < 5×10^23. So sind die neuen
-   Upgrades ein spürbarer Schub ab Runde 2, ohne Runde 1 zu trivialisieren.
-   (Nebenbei waren auch zwei Vorgaben in sich verdreht: Forschung
-   „5 Billiarden" = 5×10^15 wäre günstiger als Express gewesen, KI
-   „500 Billiarden" = 5×10^17 hätte mit Forschung kollidiert.) */
+   PREIS-KALIBRIERUNG v4.5 (historisch): Die Preise wurden per Simulation
+   auf 5×10^19 … 5×10^23 angehoben, weil die ursprünglich vorgesehenen
+   Preise die 1. Übergabe auf 18,0 Min. gedrückt hätten.
+   NEU-KALIBRIERUNG v4.6 (Chanti: „die Zahlen sind utopisch groß"): Die
+   v4.5-Preise waren für echte Spieler praktisch unerreichbar (Goldene
+   Zeiten: 5×10^23 € ≈ 4.000 komplette Runden-Verdienste). Deshalb sind
+   alle fünf deutlich günstiger (÷2,5 bis ÷250 gegenüber v4.5) und die
+   Schwellen auf erreichbare Werte gesenkt bzw. gehalten
+   (750 / 1.500 / 2.000 / 3.000 / 4.500 Anlagen). ACHTUNG Pacing: Eine
+   erste Fassung (÷100 überall) drückte die simulierte 1. Übergabe auf
+   20,6 Min. – Marketing (×3 auf ALLES) und Express-Logistik (Tempo ×2)
+   wirkten schon in Runde 1 zu früh. Die Endpreise sind deshalb so
+   gewählt, dass beide in Runde 1 erst ganz am Ende erschwinglich
+   werden (Marketing 2×10^19 € ≈ 16 % des Runden-Verdienstes), in
+   späteren Runden aber schnell erreichbar sind – die Simulation hält
+   den Korridor 30–75 Min. für die 1. Übergabe (siehe Test).
+   Wer eines der Upgrades schon gekauft hat, behält es unverändert. */
 const GLOBAL_UPGRADES_V45 = [
-  { name: 'Marketing-Abteilung', schwelle: 750,   preis: 5e19, art: 'gewinn' },
-  { name: 'Express-Logistik',    schwelle: 1500,  preis: 5e20, art: 'tempo' },
-  { name: 'Forschungs-Labor',    schwelle: 4000,  preis: 5e21, art: 'gewinn' },
-  { name: 'KI-Hofverwaltung',    schwelle: 12000, preis: 5e22, art: 'gewinn', faktor: 4 },
-  { name: 'Goldene Zeiten',      schwelle: 25000, preis: 5e23, art: 'engel', bonus: 0.02 }
+  { name: 'Marketing-Abteilung', schwelle: 750,  preis: 2e19, art: 'gewinn' },
+  { name: 'Express-Logistik',    schwelle: 1500, preis: 2e19, art: 'tempo' },
+  { name: 'Forschungs-Labor',    schwelle: 2000, preis: 1e20, art: 'gewinn' },
+  { name: 'KI-Hofverwaltung',    schwelle: 3000, preis: 2e20, art: 'gewinn', faktor: 4 },
+  { name: 'Goldene Zeiten',      schwelle: 4500, preis: 1e21, art: 'engel', bonus: 0.02 }
 ];
 const GLOBAL_UPGRADES = GLOBAL_UPGRADES_KERN.concat(GLOBAL_UPGRADES_V45);
 function globalUpgradeText(g) {
@@ -349,8 +409,13 @@ const ENGEL_BONUS_PRO = 0.02; /* +2 % Ertrag je aktivem Engel (Basis-Stufe) */
    effekt.betrieb: wirkt nur auf diesen Betrieb (Gewinn ×5).
    Die ersten 15 Einträge sind die handgebauten v3-Upgrades (IDs = Migration!),
    in v4 prozedural auf 150 fortgesetzt (Muster: Gewinn ×3, Tempo ×2,
-   Betriebs-×5 im Wechsel der Betriebe, Engel-Satz-Stufen bis +40 %;
-   Preise im ×1,32-Raster ab 2.500 Engeln). */
+   Betriebs-×5 im Wechsel der Betriebe, Engel-Satz-Stufen bis +40 %).
+   Preise: bis v4.5 durchgehend 2.500 × 1,32^m – das letzte Engelwerk
+   kostete damit ~10^19 Engel („utopisch groß", in keiner Spielzeit
+   erreichbar). Seit v4.6 wächst der Preis nur bis Schritt 6 im
+   ×1,32-Raster (wie bisher, 13.225 Engel) und danach sanft mit ×1,03
+   je Schritt – das letzte Engelwerk kostet so ~600.000 Engel, ein
+   ehrliches Fernziel für Langzeit-Spieler. Kein Preis wurde erhöht. */
 const ENGEL_UPGRADES_BASIS = [
   { id: 'giesskanne',  name: 'Goldene Gießkanne',     icon: '🌟', preis: 10,   text: 'Alle Gewinne ×3', effekt: { gewinn: 3 } },
   { id: 'turbo',       name: 'Turbo-Dünger',          icon: '⚡', preis: 25,   text: 'Alle Tempos ×2 – jeder Zyklus dauert nur halb so lang', effekt: { tempo: 2 } },
@@ -374,7 +439,8 @@ const ENGEL_UPGRADES = (() => {
   const ikonen = ['🌟', '⚡', '✨', '🚜', '☁️', '🌈', '😇', '👑'];
   for (let m = 1; liste.length < ENGEL_STUFEN_GESAMT; m++) {
     const nr = liste.length + 1;
-    const preis = Math.round(2500 * Math.pow(1.32, m));
+    /* v4.6: ×1,32 nur bis Schritt 6, danach ×1,03 (siehe Kommentar oben). */
+    const preis = Math.round(2500 * Math.pow(1.32, Math.min(m, 6)) * Math.pow(1.03, Math.max(0, m - 6)));
     const icon = ikonen[(m - 1) % ikonen.length];
     const art = (m - 1) % 4;
     if (art === 0) {
@@ -535,7 +601,30 @@ function engelWirkungGeld(s) {
 }
 /* Gesamt-Satz je aktivem Engel = Stufe (Engel-Upgrades) + Wirkung (Geld-Upgrades). */
 function engelBonusPro(s) { return engelSatzStufe(s) + engelWirkungGeld(s); }
-function engelFaktor(s) { return 1 + engelBonusPro(s) * s.engel; }
+
+/* ---------- Engel-Soft-Cap (v4.6) ----------
+   Bis v4.5 wuchs der Engel-Bonus LINEAR mit der Engel-Zahl
+   (Faktor = 1 + Satz × Engel). Bei Extrem-Spielständen explodierte das:
+   Chanti hatte ~10^20 aktive Engel bei Satz +51 % → Bonus „+1,09…e+61 %"
+   (wissenschaftliche Schreibweise in der Anzeige, Ökonomie komplett
+   entgleist). NEU: Bis ENGEL_SOFT_CAP (1.000) Engel zählt jeder Engel
+   voll wie bisher (alle normalen Spielstände und alle bisherigen Tests
+   bleiben exakt gleich). Darüber wächst die WIRKSAME Engel-Zahl nur
+   noch logarithmisch: wirksam = 1.000 × (1 + ln(Engel/1.000)).
+   Beispiele (Satz +51 %): 10^6 Engel → wirksam ~7.908 → Bonus ~+403.000 %;
+   10^20 Engel → wirksam ~40.100 → Bonus ~+2,0 Mio. %; 10^44 Engel →
+   wirksam ~95.400 → Bonus ~+4,9 Mio. %. Die Engel selbst, alle Käufe
+   und der Satz je Engel bleiben unverändert erhalten (Bestandsschutz) –
+   nur das Weglaufen des Gesamt-Bonus wird gebremst. Die Übergabe-Formel
+   (neue Engel aus dem Runden-Verdienst) ist davon unberührt. */
+const ENGEL_SOFT_CAP = 1000;
+function engelWirksamAnzahl(n) {
+  n = Math.max(0, n || 0);
+  if (n <= ENGEL_SOFT_CAP) return n;
+  return ENGEL_SOFT_CAP * (1 + Math.log(n / ENGEL_SOFT_CAP));
+}
+function engelWirksam(s) { return engelWirksamAnzahl(s.engel); }
+function engelFaktor(s) { return 1 + engelBonusPro(s) * engelWirksam(s); }
 
 function meilensteineErreicht(anlagen) {
   let n = 0;
@@ -587,9 +676,14 @@ function leiterStufe(s, i) {
 }
 function leiterGlobalGekauft(s, id) { return !!(s.leiterGlobalUpgrades && s.leiterGlobalUpgrades[id]); }
 function eingestellteLeiter(s) { return s.leiter.filter(Boolean).length; }
-/* Stufen-Schritte, mit Akademie um +50 % verstärkt. */
-function leiterGewinnSchritt(s) { return LEITER_GEWINN_SCHRITT * (leiterGlobalGekauft(s, 'akademie') ? 1.5 : 1); }
-function leiterTempoSchritt(s) { return LEITER_TEMPO_SCHRITT * (leiterGlobalGekauft(s, 'akademie') ? 1.5 : 1); }
+/* Stufen-Schritte: Akademie verstärkt um +50 %, Elite-Training (v4.6)
+   legt noch einmal +50 % obendrauf – zusammen verdoppeln sich die Schritte
+   (Gewinn +50 %, Tempo +20 % je Schritt). */
+function leiterSchrittVerstaerkung(s) {
+  return 1 + (leiterGlobalGekauft(s, 'akademie') ? 0.5 : 0) + (leiterGlobalGekauft(s, 'elite-training') ? 0.5 : 0);
+}
+function leiterGewinnSchritt(s) { return LEITER_GEWINN_SCHRITT * leiterSchrittVerstaerkung(s); }
+function leiterTempoSchritt(s) { return LEITER_TEMPO_SCHRITT * leiterSchrittVerstaerkung(s); }
 function leiterUpgradeGekauft(s, i, a) { return !!(Array.isArray(s.leiterUpgrades) && s.leiterUpgrades[i] && s.leiterUpgrades[i][a]); }
 
 /* Gewinn-Faktor nur aus dem Leiter-Ausbau (Stufen + Schulung/Meisterbrief).
@@ -650,11 +744,12 @@ function gewinnFaktor(s, i) {
   return f;
 }
 
-/* Ertrag eines kompletten Zyklus (alle Anlagen, alle Multiplikatoren). */
+/* Ertrag eines kompletten Zyklus (alle Anlagen, alle Multiplikatoren,
+   inkl. Hof-Engel und 👑 Gold-Status-Bonus). */
 function ertragProZyklus(s, i) {
   const b = s.betriebe[i];
   if (b.anlagen <= 0) return 0;
-  return b.anlagen * BETRIEBE[i].basisErtrag * gewinnFaktor(s, i) * engelFaktor(s);
+  return b.anlagen * BETRIEBE[i].basisErtrag * gewinnFaktor(s, i) * engelFaktor(s) * goldFaktor(s);
 }
 
 function gesamtAnlagen(s) { return s.betriebe.reduce((sum, b) => sum + b.anlagen, 0); }
@@ -721,12 +816,18 @@ function leiterKaufen(s, i) {
 
 /* ---------- Leiter-Ausbau kaufen (v4.4) ---------- */
 
+/* Rabatt-Faktor für Stufen-Kosten: Personalrabatt (−25 %) und
+   Stufen-Rabatt (v4.6, noch einmal −25 %) wirken multiplikativ zusammen
+   (zusammen −43,75 %). Gilt nur für Stufen-Kosten, nicht für Upgrades. */
+function leiterStufenRabattFaktor(s) {
+  return (leiterGlobalGekauft(s, 'personalrabatt') ? 0.75 : 1) * (leiterGlobalGekauft(s, 'stufenrabatt') ? 0.75 : 1);
+}
 /* Kosten der NÄCHSTEN Stufe (von der aktuellen Stufe k auf k+1):
-   Einstellpreis × LEITER_STUFEN_KOSTEN_BASIS × WACHSTUM^(k−1), mit Personalrabatt −25 %. */
+   Einstellpreis × FAKTOR(k) (abgeflachte Leiter, siehe oben), mit Rabatten. */
 function leiterStufenPreis(s, i) {
   const k = leiterStufe(s, i);
   if (k >= LEITER_MAX_STUFE) return Infinity;
-  return LEITER[i].preis * LEITER_STUFEN_KOSTEN_BASIS * Math.pow(LEITER_STUFEN_KOSTEN_WACHSTUM, k - 1) * (leiterGlobalGekauft(s, 'personalrabatt') ? 0.75 : 1);
+  return LEITER[i].preis * leiterStufenFaktor(k) * leiterStufenRabattFaktor(s);
 }
 function leiterStufeKaufen(s, i) {
   if (!s.leiter[i]) return false;
@@ -743,10 +844,14 @@ function leiterStufeKaufen(s, i) {
    Einstellpreis, alle 30 zusammen nur ~5,8×10^11 €) waren in der Simulation
    praktisch kostenlos und drückten die 1. Übergabe zusammen mit den Stufen
    auf unter 23 Min. – deshalb wie bei den Stufen ein per Simulation
-   kalibrierter fester Multiplikator auf die Bauplan-Preise (mit ihm:
-   1. Übergabe 30,4 Min., Schulung & Erfahrung in Runde 1 erreichbar,
-   Meisterbrief bleibt über die Stufen-Schwelle 15 ein späteres Ziel). */
-const LEITER_UPGRADE_PREIS_BASIS = 100000000;
+   kalibrierter fester Multiplikator auf die Bauplan-Preise.
+   v4.4/v4.5: 10^8 (Schulung & Erfahrung in Runde 1 erreichbar, Meisterbrief
+   über die Stufen-Schwelle 15 ein späteres Ziel, 1. Übergabe 30,4 Min.).
+   v4.6 (Zahlen-Neuausrichtung): 10^7 – alle Leiter-Upgrades kosten damit
+   10× weniger als in v4.5 (z. B. Meisterbrief für Direktorin Dana
+   3,75×10^18 statt 3,75×10^19 €); die Schwellen (Stufe 3/8/15/30/50/75)
+   bleiben die eigentliche Bremse, die Simulation hält den Korridor. */
+const LEITER_UPGRADE_PREIS_BASIS = 10000000;
 function leiterUpgradePreis(i, a) { return LEITER[i].preis * LEITER_UPGRADE_ARTEN[a].preisFaktor * LEITER_UPGRADE_PREIS_BASIS; }
 function leiterUpgradeVerfuegbar(s, i, a) {
   return s.leiter[i] && !leiterUpgradeGekauft(s, i, a) && leiterStufe(s, i) >= LEITER_UPGRADE_ARTEN[a].stufeMin;
@@ -778,8 +883,9 @@ function leiterGlobalKaufen(s, id) {
   return true;
 }
 
-/* Zähler für den Leiter-Ausbau: 30 Leiter-Upgrades + 3 globale Leiter-Upgrades.
-   Wird getrennt vom großen Cash-Upgrade-Zähler (1.640) ausgewiesen. */
+/* Zähler für den Leiter-Ausbau: 60 Leiter-Upgrades (6 je Leiter, v4.6)
+   + 6 globale Leiter-Upgrades (Team-Upgrades).
+   Wird getrennt vom großen Cash-Upgrade-Zähler (1.645) ausgewiesen. */
 function leiterUpgradesZaehler(s) {
   let gekauft = 0;
   if (Array.isArray(s.leiterUpgrades)) s.leiterUpgrades.forEach(u => { if (Array.isArray(u)) u.forEach(v => { if (v) gekauft++; }); });
@@ -797,12 +903,12 @@ function leiterUpgradesZaehler(s) {
 function kaufbareLeiterStufen(s) {
   let geld = s.geld, anzahl = 0, gesamtPreis = 0;
   const stufen = BETRIEBE.map((_, i) => leiterStufe(s, i));
-  const rabatt = leiterGlobalGekauft(s, 'personalrabatt') ? 0.75 : 1;
+  const rabatt = leiterStufenRabattFaktor(s);
   for (;;) {
     let bester = -1, bestPreis = Infinity;
     BETRIEBE.forEach((_, i) => {
       if (!s.leiter[i] || stufen[i] >= LEITER_MAX_STUFE) return;
-      const p = LEITER[i].preis * LEITER_STUFEN_KOSTEN_BASIS * Math.pow(LEITER_STUFEN_KOSTEN_WACHSTUM, stufen[i] - 1) * rabatt;
+      const p = LEITER[i].preis * leiterStufenFaktor(stufen[i]) * rabatt;
       if (p < bestPreis) { bestPreis = p; bester = i; }
     });
     if (bester < 0 || bestPreis > geld) break;
@@ -1005,33 +1111,41 @@ function zyklusFortschritt(s, i, jetzt) {
   return Math.max(0, Math.min(1, f));
 }
 
+/* Offline-Tempo-Faktor für Leiter-Betriebe: 1 = normal, 2 = „Zweite
+   Schicht" (v4.4) oder „Nacht-Team" (v4.6) allein, 3 = beide zusammen. */
+function leiterOfflineFaktor(s) {
+  return 1 + (leiterGlobalGekauft(s, 'zweite-schicht') ? 1 : 0) + (leiterGlobalGekauft(s, 'nacht-team') ? 1 : 0);
+}
+
 /* Alle fälligen Zyklen abrechnen (Tick + Offline). Liefert {verdienst, zyklen}.
    Mit Leiter: so viele volle Zyklen wie in die Zeit passen, Rest läuft weiter.
    Ohne Leiter: höchstens ein Zyklus, danach Stillstand.
-   v4.4: Mit `offline = true` (nur der Willkommen-zurück-Lauf beim App-Start)
-   und gekauftem globalen Leiter-Upgrade „Zweite Schicht" zählen Leiter-
-   Betriebe die Abwesenheit doppelt (doppelte Geschwindigkeit): Die virtuelle
-   vergangene Zeit verdoppelt sich, der Rest im laufenden Zyklus wird exakt
-   halbiert zurückgerechnet. Das Ergebnis meldet zweiteSchicht: true, sobald
-   ein Leiter-Betrieb so mindestens einen Zyklus geschafft hat. */
+   Mit `offline = true` (nur der Willkommen-zurück-Lauf beim App-Start)
+   produzieren Leiter-Betriebe mit den Team-Upgrades „Zweite Schicht"
+   und/oder „Nacht-Team" schneller (Faktor = leiterOfflineFaktor): Die
+   virtuelle vergangene Zeit wird mit dem Faktor multipliziert, der Rest
+   im laufenden Zyklus exakt durch den Faktor zurückgerechnet. Das
+   Ergebnis meldet zweiteSchicht: true, sobald ein Leiter-Betrieb so
+   mindestens einen Zyklus geschafft hat (Feldname aus v4.4 beibehalten –
+   bedeutet jetzt allgemein „Offline-Beschleunigung war aktiv"). */
 function abrechnen(s, jetzt, offline) {
   let verdienst = 0, zyklen = 0, zweiteSchichtAktiv = false;
-  const doppelt = !!offline && leiterGlobalGekauft(s, 'zweite-schicht');
+  const offFaktor = offline ? leiterOfflineFaktor(s) : 1;
   BETRIEBE.forEach((_, i) => {
     const b = s.betriebe[i];
     if (b.zyklusStart === null || b.anlagen < 1) return;
     const dauerMs = dauerSekunden(s, i) * 1000;
     const vergangen = jetzt - b.zyklusStart;
     const ertrag = ertragProZyklus(s, i);
-    if (s.leiter[i] && doppelt) {
-      /* Doppelte Geschwindigkeit: Zyklus ist schon nach halber Dauer fertig. */
-      const virtuell = vergangen * 2;
+    if (s.leiter[i] && offFaktor > 1) {
+      /* Beschleunigte Geschwindigkeit: Zyklus ist schon nach Dauer/Faktor fertig. */
+      const virtuell = vergangen * offFaktor;
       if (virtuell < dauerMs) return;
       const n = Math.floor(virtuell / dauerMs);
       verdienst += n * ertrag;
       zyklen += n;
       zweiteSchichtAktiv = true;
-      b.zyklusStart = jetzt - (virtuell - n * dauerMs) / 2;
+      b.zyklusStart = jetzt - (virtuell - n * dauerMs) / offFaktor;
       return;
     }
     if (vergangen < dauerMs) return;
@@ -1223,15 +1337,104 @@ function erfolgBelohnungText(e) {
   return '';
 }
 
+/* ---------- 👑 Gold-Status (v4.6) ----------
+   Rang-Leiter nach dem Lebenszeit-Verdienst (s.lebenszeitGesamt –
+   Verdienst aller Runden zusammen; bleibt bei Hof-Übergaben erhalten,
+   deshalb bleibt auch der Rang erhalten). Jeder Rang gibt einen
+   dauerhaften Gewinn-Bonus auf ALLE Erträge: +10 % je Rang, beim
+   Gold-Rang ein größerer Schritt (+25 Prozentpunkte statt +10).
+   Der Bonus ist rein abgeleitet (kein eigenes Spielstand-Feld nötig –
+   Migration entfällt, alte Stände bekommen ihren Rang sofort).
+   Schwellen per Simulation plausibilisiert: Bronze (2×10^20 €) erreicht
+   ein aktiver Spieler mit der ersten Übergabe (Runden-Verdienst
+   ~1,25×10^20 €), Gold (5×10^21 €) nach einigen Stunden aktiven Spiels,
+   Platin/Diamant sind Tages-Ziele, Meister/Legende Fernziele.
+   Runde 1 bleibt unberührt: Die Bronze-Schwelle liegt ÜBER dem
+   Verdienst der ersten Runde, der erste Bonus wirkt also erst ab
+   Runde 2 – der bewährte Pacing-Korridor (1. Engel ~16 Min.,
+   1. Übergabe ~30 Min.) bleibt exakt erhalten. */
+const GOLD_STATUS = [
+  { name: 'Bronze',  icon: '🥉', schwelle: 2e20, bonus: 0.10 },
+  { name: 'Silber',  icon: '🥈', schwelle: 1e21, bonus: 0.20 },
+  { name: 'Gold',    icon: '👑', schwelle: 5e21, bonus: 0.45 },
+  { name: 'Platin',  icon: '💠', schwelle: 5e22, bonus: 0.55 },
+  { name: 'Diamant', icon: '💎', schwelle: 5e23, bonus: 0.65 },
+  { name: 'Meister', icon: '🎖️', schwelle: 2e25, bonus: 0.75 },
+  { name: 'Legende', icon: '🌟', schwelle: 1e27, bonus: 0.85 }
+];
+/* Aktueller Gold-Status eines Stands: {index (−1 = noch kein Rang),
+   rang (Objekt oder null), bonus (0 ohne Rang), naechster (nächster Rang
+   oder null beim höchsten), fortschritt (0..1 zum nächsten Rang)}. */
+function goldStatus(s) {
+  let index = -1;
+  for (let r = 0; r < GOLD_STATUS.length; r++) {
+    if (s.lebenszeitGesamt >= GOLD_STATUS[r].schwelle) index = r;
+  }
+  const rang = index >= 0 ? GOLD_STATUS[index] : null;
+  const naechster = (index + 1 < GOLD_STATUS.length) ? GOLD_STATUS[index + 1] : null;
+  let fortschritt = 1;
+  if (naechster) {
+    const von = rang ? rang.schwelle : 0;
+    fortschritt = Math.max(0, Math.min(1, (s.lebenszeitGesamt - von) / (naechster.schwelle - von)));
+  }
+  return { index, rang, bonus: rang ? rang.bonus : 0, naechster, fortschritt };
+}
+/* Dauerhafter Gewinn-Faktor aus dem Gold-Status (1 ohne Rang). */
+function goldFaktor(s) { return 1 + goldStatus(s).bonus; }
+
 /* ---------- Zahlenformat (deutsch, mit Einheiten) ---------- */
 
+/* Einheiten-Leiter in 1.000er-Schritten, absteigend. Bis v4.5 endete sie
+   bei Qui. (10^18) – größere Zahlen fielen auf die voll ausgeschriebene
+   Ziffernkette zurück und liefen aus dem Layout (Chantis Engel-Ansicht
+   in v4.5: „214.627.317.256.163.040.000… Qui."). Seit v4.6 ist die Leiter
+   bis Quadragint. (10^123) fortgesetzt (Namensfolge wie im Spiel
+   begonnen: … Qui., Sex., Sep., Okt., Non., Dez., Undez. usw.).
+   Darüber stapelt formatZahl die größte Einheit (siehe unten) – es
+   erscheint NIE eine ausgeschriebene Ziffernkette und NIE eine
+   wissenschaftliche Schreibweise (e+) in der Anzeige. */
 const EINHEITEN = [
-  { wert: 1e18, name: 'Qui.' },
-  { wert: 1e15, name: 'Brd.' },
-  { wert: 1e12, name: 'Bio.' },
-  { wert: 1e9,  name: 'Mrd.' },
-  { wert: 1e6,  name: 'Mio.' },
-  { wert: 1e3,  name: 'Tsd.' }
+  { wert: 1e123, name: 'Quadragint.' },
+  { wert: 1e120, name: 'Novemtrigint.' },
+  { wert: 1e117, name: 'Oktotrigint.' },
+  { wert: 1e114, name: 'Septentrigint.' },
+  { wert: 1e111, name: 'Sextrigint.' },
+  { wert: 1e108, name: 'Quintrigint.' },
+  { wert: 1e105, name: 'Quattuortrigint.' },
+  { wert: 1e102, name: 'Tretrigint.' },
+  { wert: 1e99,  name: 'Duotrigint.' },
+  { wert: 1e96,  name: 'Untrigint.' },
+  { wert: 1e93,  name: 'Trigint.' },
+  { wert: 1e90,  name: 'Novemvigint.' },
+  { wert: 1e87,  name: 'Oktovigint.' },
+  { wert: 1e84,  name: 'Septenvigint.' },
+  { wert: 1e81,  name: 'Sexvigint.' },
+  { wert: 1e78,  name: 'Quinvigint.' },
+  { wert: 1e75,  name: 'Quattuorvigint.' },
+  { wert: 1e72,  name: 'Trevigint.' },
+  { wert: 1e69,  name: 'Duovigint.' },
+  { wert: 1e66,  name: 'Unvigint.' },
+  { wert: 1e63,  name: 'Vigint.' },
+  { wert: 1e60,  name: 'Novemdez.' },
+  { wert: 1e57,  name: 'Oktodez.' },
+  { wert: 1e54,  name: 'Septendez.' },
+  { wert: 1e51,  name: 'Sexdez.' },
+  { wert: 1e48,  name: 'Quindez.' },
+  { wert: 1e45,  name: 'Quattuordez.' },
+  { wert: 1e42,  name: 'Tredez.' },
+  { wert: 1e39,  name: 'Duodez.' },
+  { wert: 1e36,  name: 'Undez.' },
+  { wert: 1e33,  name: 'Dez.' },
+  { wert: 1e30,  name: 'Non.' },
+  { wert: 1e27,  name: 'Okt.' },
+  { wert: 1e24,  name: 'Sep.' },
+  { wert: 1e21,  name: 'Sex.' },
+  { wert: 1e18,  name: 'Qui.' },
+  { wert: 1e15,  name: 'Brd.' },
+  { wert: 1e12,  name: 'Bio.' },
+  { wert: 1e9,   name: 'Mrd.' },
+  { wert: 1e6,   name: 'Mio.' },
+  { wert: 1e3,   name: 'Tsd.' }
 ];
 
 function deutsch(x, stellen) {
@@ -1248,12 +1451,23 @@ function formatZahl(x) {
   for (const e of EINHEITEN) {
     if (x >= e.wert) {
       const v = x / e.wert;
-      const stellen = v >= 100 ? 0 : (v >= 10 ? 1 : 2);
-      return deutsch(v, stellen) + ' ' + e.name;
+      if (v < 1000) {
+        const stellen = v >= 100 ? 0 : (v >= 10 ? 1 : 2);
+        return deutsch(v, stellen) + ' ' + e.name;
+      }
+      /* Größer als die größte Einheit: größte Einheit stapeln
+         (z. B. „5,00 Quadragint. Quadragint.") – niemals Ziffernkette,
+         niemals e+-Schreibweise. */
+      return formatZahl(v) + ' ' + e.name;
     }
   }
   return deutsch(Math.floor(x), 0);
 }
+
+/* Prozent-Anzeige ohne wissenschaftliche Schreibweise: große Prozent-
+   Werte (z. B. Engel-Bonus bei Extrem-Spielständen) laufen über
+   formatZahl, kleine bleiben ganze Zahlen wie bisher. */
+function formatProzent(x) { return formatZahl(x) + ' %'; }
 
 function formatGeld(x) { return formatZahl(x) + ' €'; }
 
@@ -1273,12 +1487,15 @@ function formatDauer(sek) {
 const API = {
   PREIS_FAKTOR, MAX_ANLAGEN, BETRIEBE, LEITER, MEILENSTEINE, MEILENSTEIN_ARTEN, meilensteinArt,
   LEITER_MAX_STUFE, LEITER_GEWINN_SCHRITT, LEITER_TEMPO_SCHRITT, LEITER_STUFEN_KOSTEN_BASIS, LEITER_STUFEN_KOSTEN_WACHSTUM, LEITER_UPGRADE_PREIS_BASIS,
+  leiterStufenFaktor, leiterStufenRabattFaktor, leiterOfflineFaktor, leiterSchrittVerstaerkung,
+  GOLD_STATUS, goldStatus, goldFaktor,
   LEITER_UPGRADE_ARTEN, LEITER_UPGRADE_NAMEN, leiterUpgradeName, leiterUpgradeText, LEITER_GLOBAL_UPGRADES,
   SPEZIAL_MEILENSTEINE, GLOBAL_SPEZIAL,
   UPGRADE_SCHWELLEN, UPGRADE_FAKTOREN, upgradePreisFaktor, upgradeName,
   TEMPO_UPGRADE_SCHWELLEN, tempoUpgradePreisFaktor, tempoUpgradeName, TEMPO_UPGRADE_NAMEN,
   UPGRADE_NAMEN, GLOBAL_UPGRADES, globalUpgradeText, ENGEL_NENNER, ENGEL_BONUS_PRO, ENGEL_UPGRADES,
   neuerSpielstand, spielstandSicher, engelFaktor, engelBonusPro, engelSatzStufe, engelWirkungGeld,
+  ENGEL_SOFT_CAP, engelWirksam, engelWirksamAnzahl, formatProzent,
   leiterStufe, leiterGlobalGekauft, eingestellteLeiter, leiterGewinnSchritt, leiterTempoSchritt,
   leiterUpgradeGekauft, leiterGewinnFaktor, leiterTempoFaktor,
   meilensteineErreicht, meilensteineNachArt, naechsterMeilenstein,

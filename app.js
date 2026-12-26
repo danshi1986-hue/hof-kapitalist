@@ -9,7 +9,7 @@ const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
    RELEASE-REGEL: Bei jeder neuen Version alle drei Werte gemeinsam heben:
    (1) diese VERSION-Konstante, (2) die Datei version.json, (3) den Cache-Namen in sw.js.
    Die Tests gleichen die drei Werte gegeneinander ab. */
-const VERSION = '4.5';
+const VERSION = '4.6';
 
 let stand = null;
 let ansicht = 'betriebe';
@@ -310,7 +310,7 @@ function renderLeiter() {
   sk.className = 'karte';
   sk.innerHTML = '<button id="alleLeiterKnopf" class="knopf gold gross"' + (kaufbarStufen.anzahl < 1 ? ' disabled' : '') + '>⚡ Alle Leiter verbessern' + (kaufbarStufen.anzahl > 0 ? ' (' + kaufbarStufen.anzahl + ')' : '') + '</button>' +
     '<p class="erklaerung klein" style="margin:8px 0 0">Wertet alle deine Leiter auf einmal auf – günstigste Stufe zuerst. Jede Stufe gibt ihrem Betrieb <b>+' + prozentAnzeige(HK.leiterGewinnSchritt(stand) * 100) + ' Gewinn</b>, jede 5. Stufe zusätzlich <b>+' + prozentAnzeige(HK.leiterTempoSchritt(stand) * 100) + ' Tempo</b>. Max-Stufe: ' + HK.LEITER_MAX_STUFE + '.</p>' +
-    '<p class="erklaerung klein" style="margin:6px 0 0">🧑‍🌾 Leiter-Upgrades: <b style="color:var(--gold)">' + lz.gekauft + ' von ' + lz.gesamt + '</b> gekauft (30 Leiter-Upgrades + 3 Team-Upgrades unten).</p>';
+    '<p class="erklaerung klein" style="margin:6px 0 0">🧑‍🌾 Leiter-Upgrades: <b style="color:var(--gold)">' + lz.gekauft + ' von ' + lz.gesamt + '</b> gekauft (' + (HK.LEITER_UPGRADE_ARTEN.length * HK.BETRIEBE.length) + ' Leiter-Upgrades + ' + HK.LEITER_GLOBAL_UPGRADES.length + ' Team-Upgrades unten).</p>';
   liste.appendChild(sk);
   const alleLeiterEl = sk.querySelector('#alleLeiterKnopf');
   if (alleLeiterEl) alleLeiterEl.addEventListener('click', () => {
@@ -549,8 +549,40 @@ function renderUpgrades() {
   });
 }
 
+/* ---------- Rendern: 👑 Gold-Status (v4.6) ----------
+   Karte oben in der Freischaltungen-Ansicht: aktueller Rang, dauerhafter
+   Bonus, Fortschrittsbalken zum nächsten Rang und die ganze Rang-Leiter.
+   Der Rang folgt aus dem Lebenszeit-Verdienst und bleibt bei Hof-
+   Übergaben erhalten; der Gold-Rang ist golden hervorgehoben. */
+function renderGoldStatus() {
+  const box = $('goldStatusListe');
+  if (!box || !stand) return;
+  const gs = HK.goldStatus(stand);
+  let html = '<div class="karte gold-status-karte' + (gs.rang && gs.rang.name === 'Gold' ? ' ist-gold' : '') + '"><h3>👑 Gold-Status <small style="color:var(--gedaempft)">(dauerhafter Gewinn-Bonus – bleibt bei Übergaben erhalten)</small></h3>';
+  if (gs.rang) {
+    html += '<div class="gold-status-aktuell"><span class="gold-status-icon">' + gs.rang.icon + '</span><div><div class="gold-status-name">' + esc(gs.rang.name) + '</div>' +
+      '<div class="karte-unter">Dauerhaft <b style="color:var(--gold)">+' + Math.round(gs.bonus * 100) + ' % Gewinn</b> auf alle Erträge · Verdienst aller Zeiten: ' + HK.formatGeld(stand.lebenszeitGesamt) + '</div></div></div>';
+  } else {
+    html += '<p class="erklaerung" style="margin-bottom:4px">Du hast noch keinen Rang. Dein Verdienst aller Zeiten zählt: aktuell ' + HK.formatGeld(stand.lebenszeitGesamt) + ' – bei ' + HK.formatGeld(HK.GOLD_STATUS[0].schwelle) + ' gibt es 🥉 <b>Bronze</b> und dauerhaft +10 % Gewinn auf alles.</p>';
+  }
+  if (gs.naechster) {
+    html += '<div class="karte-unter" style="margin-top:6px">Nächster Rang: ' + gs.naechster.icon + ' <b>' + esc(gs.naechster.name) + '</b> (dauerhaft +' + Math.round(gs.naechster.bonus * 100) + ' %) bei ' + HK.formatGeld(gs.naechster.schwelle) + ' – noch ' + HK.formatGeld(Math.max(0, gs.naechster.schwelle - stand.lebenszeitGesamt)) + ' fehlen</div>' +
+      '<div class="fortschritt-mini gold-balken"><div style="width:' + Math.round(gs.fortschritt * 100) + '%"></div></div>';
+  } else {
+    html += '<div class="karte-unter" style="margin-top:6px">🌟 Höchster Rang erreicht – du bist eine <b>Legende</b>!</div>';
+  }
+  html += '<div class="gold-status-leiter">';
+  HK.GOLD_STATUS.forEach((r, ri) => {
+    const erreicht = gs.index >= ri;
+    html += '<div class="gold-status-stufe' + (erreicht ? ' erreicht' : '') + (r.name === 'Gold' ? ' stufe-gold' : '') + '">' + r.icon + ' <b>' + esc(r.name) + '</b><br><small>+' + Math.round(r.bonus * 100) + ' % · ab ' + HK.formatGeld(r.schwelle) + '</small></div>';
+  });
+  html += '</div></div>';
+  box.innerHTML = html;
+}
+
 /* ---------- Rendern: Freischaltungen ---------- */
 function renderFreischaltungen() {
+  renderGoldStatus();
   const liste = $('freischaltungenListe');
   liste.innerHTML = '';
   HK.BETRIEBE.forEach((b, i) => {
@@ -643,25 +675,28 @@ function renderEngel() {
   const satzJetzt = Math.round(HK.engelBonusPro(stand) * 100);
   const stufeJetzt = Math.round(HK.engelSatzStufe(stand) * 100);
   const wirkungJetzt = Math.round(HK.engelWirkungGeld(stand) * 100);
-  const bonusJetzt = Math.round(HK.engelBonusPro(stand) * stand.engel * 100);
+  /* Bonus-Anzeige immer über formatProzent – nie e+-Schreibweise (v4.6). */
+  const bonusJetztText = HK.formatProzent((HK.engelFaktor(stand) - 1) * 100);
+  const bonusDanachText = HK.formatProzent(HK.engelBonusPro(stand) * HK.engelWirksamAnzahl(stand.engel + neue) * 100);
   const naechsterBei = Math.pow((neue + 1) / 100, 2) * HK.ENGEL_NENNER;
   const fortschritt = Math.min(1, stand.lebenszeitRunde / naechsterBei);
   el.innerHTML =
     '<div class="karte"><div class="engel-gross"><div class="zahl">' + HK.formatZahl(stand.engel) + '</div>' +
-    '<div class="label">Aktive Hof-Engel · Bonus: <b style="color:var(--gold)">+' + bonusJetzt + ' %</b> auf alle Erträge</div></div>' +
+    '<div class="label">Aktive Hof-Engel · Bonus: <b style="color:var(--gold)">+' + bonusJetztText + '</b> auf alle Erträge</div></div>' +
     '<p class="erklaerung">Jeder aktive Hof-Engel gibt für immer +' + satzJetzt + ' % auf alle Erträge' +
     ' (Engel-Satz +' + stufeJetzt + ' %' + (wirkungJetzt > 0 ? ' plus +' + wirkungJetzt + ' % Engel-Wirkung aus Geld-Upgrades' : '') + '). ' +
     'Engel bekommst du, wenn du deinen Hof übergibst und neu anfängst – die Engel bleiben dir dabei erhalten.</p>' +
+    (stand.engel > HK.ENGEL_SOFT_CAP ? '<p class="erklaerung">⚖️ <b>Balance-Regel (seit Version 4.6):</b> Bis 1.000 Engel zählt jeder Engel voll. Darüber wächst der Bonus langsamer, damit die Zahlen nicht mehr explodieren – aktuell wirken <b>' + HK.formatZahl(HK.engelWirksam(stand)) + ' Engel</b> voll auf deinen Bonus. <b>Alle deine Engel und Käufe bleiben erhalten</b>, es geht nichts verloren.</p>' : '') +
     (stand.engelAusgegeben > 0 ? '<p class="erklaerung">Ausgegeben für Engel-Upgrades: <b>' + HK.formatZahl(stand.engelAusgegeben) + ' Engel</b> (diese geben keinen Bonus mehr).</p>' : '') +
     '<h3>🏠 Hof übergeben</h3>' +
-    '<p class="erklaerung">Eine Übergabe brächte dir jetzt: <b style="color:var(--gold)">' + HK.formatZahl(neue) + ' neue Engel</b> (danach Bonus +' + Math.round(HK.engelBonusPro(stand) * (stand.engel + neue) * 100) + ' %).</p>' +
+    '<p class="erklaerung">Eine Übergabe brächte dir jetzt: <b style="color:var(--gold)">' + HK.formatZahl(neue) + ' neue Engel</b> (danach Bonus +' + bonusDanachText + ').</p>' +
     '<div class="fortschritt-mini"><div style="width:' + Math.round(fortschritt * 100) + '%"></div></div>' +
     '<p class="erklaerung klein">Verdienst in dieser Runde: ' + HK.formatGeld(stand.lebenszeitRunde) + ' · nächster Engel bei ' + HK.formatGeld(naechsterBei) + '</p>' +
     '<button id="uebergabeKnopf" class="knopf gold gross"' + (neue < 1 ? ' disabled' : '') + '>' +
       (neue < 1 ? 'Noch kein neuer Engel möglich' : (uebergabeBestaetigt ? '⚠️ Wirklich übergeben? Erneut tippen!' : '👼 Hof übergeben & ' + HK.formatZahl(neue) + ' Engel holen')) + '</button>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">' +
     '<div><h3 style="font-size:14px">Wird zurückgesetzt</h3><ul class="liste-plain"><li>Geld</li><li>Betriebe &amp; Anlagen</li><li>Leiter (inkl. Stufen &amp; Leiter-Upgrades)</li><li>Upgrades (Betrieb &amp; global)</li></ul></div>' +
-    '<div><h3 style="font-size:14px">Bleibt für immer</h3><ul class="liste-plain"><li>Alle Hof-Engel 👼</li><li>Engel-Upgrades ✨</li><li>Deine Erfolge 🏅</li><li>Deine Statistik</li><li>Deine Einstellungen</li></ul></div></div></div>';
+    '<div><h3 style="font-size:14px">Bleibt für immer</h3><ul class="liste-plain"><li>Alle Hof-Engel 👼</li><li>Engel-Upgrades ✨</li><li>Dein Gold-Status 👑</li><li>Deine Erfolge 🏅</li><li>Deine Statistik</li><li>Deine Einstellungen</li></ul></div></div></div>';
   /* ---------- Engel-Upgrades (v4: Sammel-Zeile + nächste 8 offene) ---------- */
   const ez = HK.engelUpgradesZaehler(stand);
   const ek = document.createElement('div');
@@ -669,7 +704,7 @@ function renderEngel() {
   let eh = '<h3>✨ Engel-Upgrades <small style="color:var(--gedaempft)">(' + ez.gekauft + ' von ' + ez.gesamt + ')</small></h3>' +
     '<p class="erklaerung">Diese Upgrades bezahlst du mit Hof-Engeln statt mit Geld. Sie bleiben bei jeder Übergabe erhalten. ' +
     '<b>Achtung:</b> Ausgegebene Engel geben keinen Bonus mehr – überlege dir gut, wofür du sie einsetzt!</p>' +
-    '<p class="erklaerung">Aktive Engel: <b style="color:var(--gold)">' + HK.formatZahl(stand.engel) + ' (+' + bonusJetzt + ' %)</b> · Ausgegeben: <b>' + HK.formatZahl(stand.engelAusgegeben) + '</b></p>';
+    '<p class="erklaerung">Aktive Engel: <b style="color:var(--gold)">' + HK.formatZahl(stand.engel) + ' (+' + bonusJetztText + ')</b> · Ausgegeben: <b>' + HK.formatZahl(stand.engelAusgegeben) + '</b></p>';
   /* Alles-kaufen-Knopf für Engel-Upgrades (v4.2): fragt vorher nach,
      weil ausgegebene Engel ihren laufenden Bonus verlieren. */
   const kaufbarEngel = HK.kaufbareEngelUpgrades(stand);
@@ -712,7 +747,7 @@ function renderEngel() {
     uebergabeBestaetigt = false;
     backupAnlegen();
     const n = HK.uebergabe(stand);
-    if (n > 0) { tonEngel(); toast('👼 ' + HK.formatZahl(n) + ' Hof-Engel geholt! Bonus jetzt +' + Math.round(HK.engelBonusPro(stand) * stand.engel * 100) + ' %'); }
+    if (n > 0) { tonEngel(); toast('👼 ' + HK.formatZahl(n) + ' Hof-Engel geholt! Bonus jetzt +' + HK.formatProzent((HK.engelFaktor(stand) - 1) * 100)); }
     spezialInit();
     sichern(); renderAlle();
   });
@@ -732,6 +767,7 @@ function renderStatistik() {
     '<div class="stat-punkt"><div class="wert">' + stand.uebergaben + '</div><div class="name">Hof-Übergaben</div></div>' +
     '<div class="stat-punkt"><div class="wert">' + stunden + ' Std. ' + minuten + ' Min.</div><div class="name">Spielzeit</div></div>' +
     '<div class="stat-punkt"><div class="wert">' + HK.formatGeld(stand.lebenszeitRunde) + '</div><div class="name">Verdienst dieser Runde</div></div>' +
+    '<div class="stat-punkt"><div class="wert">' + (HK.goldStatus(stand).rang ? HK.goldStatus(stand).rang.icon + ' ' + esc(HK.goldStatus(stand).rang.name) : '–') + '</div><div class="name">👑 Gold-Status' + (HK.goldStatus(stand).rang ? ' (+' + Math.round(HK.goldStatus(stand).bonus * 100) + ' % Gewinn)' : '') + '</div></div>' +
     '</div></div>';
   $('soundSchalter').checked = stand.einstellungen.sound;
   const as = $('animationenSchalter');
@@ -761,7 +797,17 @@ function renderKopf(sofort) {
   }
   $('geldAnzeige').textContent = HK.formatGeld(geldAnzeigeWert);
   $('engelAnzahl').textContent = HK.formatZahl(stand.engel);
-  $('engelBonus').textContent = '+' + Math.round(HK.engelBonusPro(stand) * stand.engel * 100) + ' % Ertrag';
+  $('engelBonus').textContent = '+' + HK.formatProzent((HK.engelFaktor(stand) - 1) * 100) + ' Ertrag';
+  /* 👑 Gold-Status-Zeile im Kopf (v4.6): aktueller Rang + Bonus,
+     der Gold-Rang wird golden hervorgehoben. */
+  const gz = $('goldStatusZeile');
+  if (gz) {
+    const gs = HK.goldStatus(stand);
+    gz.classList.toggle('gold-rang', !!(gs.rang && gs.rang.name === 'Gold'));
+    gz.innerHTML = gs.rang
+      ? gs.rang.icon + ' <b>Gold-Status: ' + esc(gs.rang.name) + '</b> · dauerhaft <b>+' + Math.round(gs.bonus * 100) + ' % Gewinn</b> auf alles'
+      : '👑 Gold-Status: noch kein Rang – <b>Bronze</b> ab ' + HK.formatGeld(HK.GOLD_STATUS[0].schwelle) + ' Verdienst aller Zeiten';
+  }
 }
 
 /* Schwebende „+€“-Partikel an der Geld-Box, wenn ein Zyklus Geld bringt. */
@@ -799,6 +845,23 @@ function erfolgeTick() {
     sichern();
   }
 }
+/* 👑 Gold-Status im Tick (v4.6): Rang-Aufstieg mit Feier-Toast melden.
+   letzterGoldIndex wird beim Start auf den aktuellen Rang gesetzt (kein
+   Toast für längst erreichte Ränge); sinkt der Index (z. B. nach einem
+   kompletten Neustart), wird er still neu gesetzt. */
+let letzterGoldIndex = null;
+function goldStatusTick() {
+  const gs = HK.goldStatus(stand);
+  if (letzterGoldIndex === null) { letzterGoldIndex = gs.index; return; }
+  if (gs.index < letzterGoldIndex) { letzterGoldIndex = gs.index; return; }
+  if (gs.index > letzterGoldIndex && gs.rang) {
+    letzterGoldIndex = gs.index;
+    tonEngel();
+    toast('👑 Gold-Status aufgestiegen: Du bist jetzt ' + gs.rang.icon + ' ' + gs.rang.name + '! Dauerhaft +' + Math.round(gs.bonus * 100) + ' % Gewinn auf alles 🎉', true);
+    if (ansicht === 'freischaltungen') renderFreischaltungen();
+    sichern();
+  }
+}
 function tick(sofort) {
   const jetzt = Date.now();
   /* Fällige Zyklen ohne Leiter vorher merken (für den Münz-Ton). */
@@ -820,6 +883,7 @@ function tick(sofort) {
   renderKopf(false);
   if (ansicht === 'betriebe') { balkenAktualisieren(jetzt); tagesbonusTick(); }
   erfolgeTick();
+  goldStatusTick();
   hausTimer += 1;
   if (hausTimer >= 50) { hausTimer = 0; HK.spieltagMerken(stand, jetzt); }
   speicherTimer += 1;
@@ -956,13 +1020,25 @@ function start() {
      Wer durch die neue Version rückwirkend Erfolge erfüllt, bekommt eine
      Sammel-Meldung (keine 20 Einzel-Toasts). */
   HK.spieltagMerken(stand, Date.now());
+  letzterGoldIndex = HK.goldStatus(stand).index; /* v4.6: kein Aufstiegs-Toast für längst erreichte Ränge */
   const neueErfolgeStart = HK.erfolgePruefen(stand);
   if (neueErfolgeStart.length) {
     setTimeout(() => toast('🏅 ' + neueErfolgeStart.length + (neueErfolgeStart.length === 1 ? ' Erfolg' : ' Erfolge') + ' freigeschaltet! Belohnungen warten bei „Frei“ 🎁', true), 900);
   }
   if (geladen.wiederhergestellt) setTimeout(() => toast('🛟 Spielstand war beschädigt – Sicherung wiederhergestellt'), 600);
+  /* v4.6 Nachtrag: Einmaliger ehrlicher Hinweis für Bestandsspieler mit
+     mehr als 1.000 Engeln – der Engel-Bonus wächst ab 1.000 Engeln jetzt
+     langsamer (Soft-Cap), damit die Zahlen nicht mehr explodieren.
+     Kein stiller Eingriff: Engel, Käufe und Satz bleiben alle erhalten.
+     Die Erklärung steht dauerhaft in der Engel-Ansicht. */
+  try {
+    if (stand.engel > HK.ENGEL_SOFT_CAP && !localStorage.getItem('hk-v46-balance-hinweis')) {
+      localStorage.setItem('hk-v46-balance-hinweis', '1');
+      setTimeout(() => toast('⚖️ Balance-Update 4.6: Deine ' + HK.formatZahl(stand.engel) + ' Engel bleiben alle da! Neu: Ab 1.000 Engeln wächst der Engel-Bonus langsamer, damit die Zahlen nicht mehr explodieren. Details bei den Engeln 👼', true), 1800);
+    }
+  } catch (e) { /* Hinweis ist optional */ }
   document.querySelectorAll('.menge-knopf').forEach(x => x.classList.toggle('aktiv', Number(x.getAttribute('data-menge')) === stand.kaufMenge));
-  /* Offline-Verdienst der Leiter-Betriebe (offline=true: „Zweite Schicht" zählt doppelt) */
+  /* Offline-Verdienst der Leiter-Betriebe (offline=true: Team-Upgrades „Zweite Schicht"/„Nacht-Team" beschleunigen) */
   const abwesendMs = Date.now() - (stand.zuletztGespeichert || Date.now());
   const erg = HK.abrechnen(stand, Date.now(), true);
   renderAlle();
@@ -970,8 +1046,9 @@ function start() {
   if (erg.verdienst > 0 && abwesendMs > 60 * 1000) {
     const min = Math.floor(abwesendMs / 60000);
     const dauerText = min >= 60 ? Math.floor(min / 60) + ' Std. ' + (min % 60) + ' Min.' : min + ' Min.';
+    const offFaktor = HK.leiterOfflineFaktor(stand);
     $('willkommenText').innerHTML = 'Du warst <b>' + dauerText + '</b> weg. Deine Leiter haben weitergearbeitet und <b>' + HK.formatGeld(erg.verdienst) + '</b> verdient (' + HK.formatZahl(erg.zyklen) + ' Zyklen).' +
-      (erg.zweiteSchicht ? '<br>🌙 Dank <b>„Zweite Schicht"</b> haben deine Leiter-Betriebe offline <b>doppelt so schnell</b> produziert.' : '');
+      (erg.zweiteSchicht ? '<br>🌙 Dank deiner Team-Upgrades (<b>' + (HK.leiterGlobalGekauft(stand, 'zweite-schicht') ? 'Zweite Schicht' : '') + (HK.leiterGlobalGekauft(stand, 'zweite-schicht') && HK.leiterGlobalGekauft(stand, 'nacht-team') ? ' + ' : '') + (HK.leiterGlobalGekauft(stand, 'nacht-team') ? 'Nacht-Team' : '') + '</b>) haben deine Leiter-Betriebe offline <b>' + (offFaktor >= 3 ? 'dreifach' : 'doppelt') + ' so schnell</b> produziert.' : '');
     $('willkommenKarte').classList.remove('versteckt');
   }
   sichern();
