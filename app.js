@@ -9,7 +9,7 @@ const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
    RELEASE-REGEL: Bei jeder neuen Version alle drei Werte gemeinsam heben:
    (1) diese VERSION-Konstante, (2) die Datei version.json, (3) den Cache-Namen in sw.js.
    Die Tests gleichen die drei Werte gegeneinander ab. */
-const VERSION = '4.4';
+const VERSION = '4.5';
 
 let stand = null;
 let ansicht = 'betriebe';
@@ -154,8 +154,12 @@ function spezialPruefen() {
 }
 
 /* ---------- Rendern: Betriebe ---------- */
+/* Eigene Farbwelt je Betrieb (v4.5, Grafikupdate): dezenter Farbton pro Karte,
+   wird als CSS-Variable gesetzt und tönt Karten-Verlauf und Icon-Kachel. */
+const BETRIEB_FARBEN = ['#f2b84b', '#e2725b', '#e8c832', '#f08c1e', '#c49a6c', '#ffc93c', '#9b5de5', '#7fc8bc', '#8fa6b8', '#5e7ce2'];
 let kartenRefs = [];
 function renderBetriebe() {
+  renderTagesbonus();
   const liste = $('betriebeListe');
   liste.innerHTML = '';
   kartenRefs = [];
@@ -168,6 +172,7 @@ function renderBetriebe() {
       if (!istVorschau) return;
       const karte = document.createElement('div');
       karte.className = 'betrieb-karte vorschau';
+      karte.style.setProperty('--karte-farbe', BETRIEB_FARBEN[i]);
       karte.innerHTML =
         '<div class="betrieb-kopf"><div class="betrieb-icon">' + b.icon + '</div>' +
         '<div class="betrieb-titel"><div class="betrieb-name">' + esc(b.name) + '</div>' +
@@ -195,6 +200,7 @@ function renderBetriebe() {
     }
     const karte = document.createElement('div');
     karte.className = 'betrieb-karte';
+    karte.style.setProperty('--karte-farbe', BETRIEB_FARBEN[i]);
     karte.innerHTML =
       '<div class="start-flaeche" data-start="' + i + '">' +
         '<div class="betrieb-kopf"><div class="betrieb-icon">' + b.icon + '</div>' +
@@ -236,6 +242,59 @@ function renderBetriebe() {
     });
   });
   tick(true);
+}
+
+/* ---------- Rendern: Tagesbonus (v4.5) ----------
+   Karte oben in der Betriebs-Ansicht: abholbar → goldener Knopf mit Betrag;
+   schon abgeholt → ruhige Karte mit Countdown bis zur nächsten Berliner
+   Mitternacht. Der Countdown und der Betrag werden im Tick nur als Text
+   nachgeführt (kein Neuaufbau der Liste). */
+let letzteBonusVerfuegbar = null;
+function countdownText(ms) {
+  const sek = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(sek / 3600), m = Math.floor((sek % 3600) / 60), s = sek % 60;
+  const zweistellig = n => String(n).padStart(2, '0');
+  return zweistellig(h) + ':' + zweistellig(m) + ':' + zweistellig(s);
+}
+function renderTagesbonus() {
+  const box = $('tagesbonusKarte');
+  if (!box || !stand) return;
+  const jetzt = Date.now();
+  const verf = HK.tagesbonusVerfuegbar(stand, jetzt);
+  letzteBonusVerfuegbar = verf;
+  if (verf) {
+    const hatLaufende = HK.laufenderVerdienstProStunde(stand) > 0;
+    box.innerHTML = '<div class="karte bonus-karte"><div class="karte-zeile"><div class="portraet">🎁</div>' +
+      '<div class="karte-haupt"><div class="karte-name">Tagesbonus bereit!</div>' +
+      '<div class="karte-unter">' + (hatLaufende
+        ? 'Dein tägliches Geschenk: eine Stunde Verdienst deiner laufenden Betriebe (mit Leiter).'
+        : 'Dein tägliches Geschenk: Noch hast du keine laufenden Betriebe (mit Leiter) – du bekommst den Mindestbetrag.') + '</div></div></div>' +
+      '<div class="preis-zeile"><button class="knopf gold" id="bonusKnopf">🎁 Tagesbonus abholen: <span id="bonusBetrag">' + HK.formatGeld(HK.tagesbonusBetrag(stand)) + '</span></button></div></div>';
+    const k = box.querySelector('#bonusKnopf');
+    if (k) k.addEventListener('click', () => {
+      const geholt = HK.tagesbonusAbholen(stand, Date.now());
+      if (geholt > 0) {
+        tonEngel();
+        toast('🎁 Tagesbonus: ' + HK.formatGeld(geholt) + ' eingesammelt!', true);
+        sichern(); renderAlle();
+      }
+    });
+  } else {
+    box.innerHTML = '<div class="karte bonus-karte abgeholt"><div class="karte-zeile"><div class="portraet">🎁</div>' +
+      '<div class="karte-haupt"><div class="karte-name">Tagesbonus abgeholt ✅</div>' +
+      '<div class="karte-unter">Nächster Tagesbonus in <b id="bonusCountdown">' + countdownText(HK.msBisBerlinerMitternacht(jetzt)) + '</b> (um 0 Uhr Berliner Zeit).</div></div></div></div>';
+  }
+}
+/* Tick-Nachführung für die Tagesbonus-Karte: Countdown-Text, aktueller
+   Betrag und der Mitternachts-Wechsel der Verfügbarkeit. */
+function tagesbonusTick() {
+  const cd = $('bonusCountdown');
+  if (cd) cd.textContent = countdownText(HK.msBisBerlinerMitternacht(Date.now()));
+  const bb = $('bonusBetrag');
+  if (bb) bb.textContent = HK.formatGeld(HK.tagesbonusBetrag(stand));
+  const verf = HK.tagesbonusVerfuegbar(stand, Date.now());
+  if (letzteBonusVerfuegbar !== null && verf !== letzteBonusVerfuegbar && ansicht === 'betriebe') renderTagesbonus();
+  letzteBonusVerfuegbar = verf;
 }
 
 /* ---------- Rendern: Leiter ---------- */
@@ -402,13 +461,19 @@ function renderUpgrades() {
     ' · 🧑‍🌾 Leiter-Upgrades: <b style="color:var(--gold)">' + lz2.gekauft + ' von ' + lz2.gesamt + '</b> (bei den Leitern, dort gibt es auch die Leiter-Stufen bis ' + HK.LEITER_MAX_STUFE + ')' +
     ' · 🍀 Spezial-Meilensteine sind keine Upgrades – die findest du bei den Freischaltungen.</p>';
   liste.appendChild(zk);
-  /* Globale Upgrades: Sammel-Zeile + nächste 5 offene */
+  /* Globale Upgrades: Sammel-Zeile + nächste 5 offene.
+     v4.5: Die offenen werden nach Schwelle sortiert gezeigt – so tauchen
+     auch die neuen Upgrades mit eigenen Namen (Positionen 140–144, kleine
+     Schwellen wie 750) rechtzeitig auf, statt hinter der langen
+     prozeduralen Leiter zu verschwinden. */
   const gk = document.createElement('div');
   gk.className = 'karte';
   const gGekauft = stand.globalUpgrades.filter(Boolean).length;
   let gh = '<h3>🌍 Alle Betriebe <small style="color:var(--gedaempft)">(' + gGekauft + ' von ' + HK.GLOBAL_UPGRADES.length + ' gekauft)</small></h3>';
   if (gGekauft > 0) gh += '<div class="karte-unter" style="padding:3px 0">✅ ' + gGekauft + ' globale Upgrades bereits gekauft</div>';
-  const gOffen = naechsteOffene(stand.globalUpgrades, 5);
+  const gOffen = naechsteOffene(stand.globalUpgrades, HK.GLOBAL_UPGRADES.length)
+    .sort((a, b) => HK.GLOBAL_UPGRADES[a].schwelle - HK.GLOBAL_UPGRADES[b].schwelle)
+    .slice(0, 5);
   gk.innerHTML = gh;
   gOffen.forEach(j => {
     const g = HK.GLOBAL_UPGRADES[j];
@@ -528,6 +593,47 @@ function renderFreischaltungen() {
   });
   sk.innerHTML = sh;
   liste.appendChild(sk);
+  renderErfolge();
+}
+
+/* ---------- Rendern: Erfolge (v4.5) ----------
+   Eigener Bereich oben in der Freischaltungen-Ansicht: Fortschritts-Zähler
+   und alle 20 Erfolge mit Beschreibung, Belohnung und Fortschritt.
+   Freigeschaltete Erfolge haben einen Abhol-Knopf – die Belohnung gibt es
+   erst beim Abholen. Erfolge bleiben bei Hof-Übergaben erhalten. */
+function renderErfolge() {
+  const box = $('erfolgeListe');
+  if (!box || !stand) return;
+  const z = HK.erfolgeZaehler(stand);
+  let html = '<div class="karte erfolge-karte"><h3>🏅 Erfolge <small style="color:var(--gedaempft)">(' + z.freigeschaltet + ' von ' + z.gesamt + ' freigeschaltet · ' + z.abgeholt + ' Belohnungen abgeholt)</small></h3>' +
+    '<p class="erklaerung" style="margin-bottom:4px">Erfolge schalten sich von allein frei, wenn du ihre Bedingung erfüllst. Die Belohnung holst du dir mit dem goldenen Knopf ab – sie bleibt dir auch nach einer Hof-Übergabe erhalten.</p>';
+  HK.ERFOLGE.forEach(e => {
+    const st = HK.erfolgStatus(stand, e.id);
+    let ist = 0;
+    try { ist = Math.min(e.aktuell(stand) || 0, e.ziel); } catch (err) { ist = 0; }
+    html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + e.icon + ' ' + esc(e.name) + '</div>' +
+      '<div class="karte-unter">' + esc(e.text) + ' · Belohnung: <b style="color:var(--gold)">' + esc(HK.erfolgBelohnungText(e)) + '</b>' +
+      (st ? '' : ' · Fortschritt: ' + HK.formatZahl(ist) + ' / ' + HK.formatZahl(e.ziel)) + '</div></div>' +
+      (st === 'abgeholt'
+        ? '<div class="status-ok">✅ Abgeholt</div>'
+        : st === 'frei'
+          ? '<button class="knopf gold" data-erfolg="' + e.id + '">🎁 Abholen</button>'
+          : '<div class="status-gesperrt">🔒</div>') + '</div>';
+  });
+  html += '</div>';
+  box.innerHTML = html;
+  box.querySelectorAll('[data-erfolg]').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-erfolg');
+      const def = HK.erfolgDef(id);
+      const b = HK.erfolgAbholen(stand, id);
+      if (b) {
+        tonEngel();
+        toast('🏅 Erfolg „' + (def ? def.name : id) + '": Belohnung ' + (b.geld ? HK.formatGeld(b.geld) : '+' + b.engel + ' 👼') + ' abgeholt!', true);
+        sichern(); renderAlle();
+      }
+    });
+  });
 }
 
 /* ---------- Rendern: Engel ---------- */
@@ -555,7 +661,7 @@ function renderEngel() {
       (neue < 1 ? 'Noch kein neuer Engel möglich' : (uebergabeBestaetigt ? '⚠️ Wirklich übergeben? Erneut tippen!' : '👼 Hof übergeben & ' + HK.formatZahl(neue) + ' Engel holen')) + '</button>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">' +
     '<div><h3 style="font-size:14px">Wird zurückgesetzt</h3><ul class="liste-plain"><li>Geld</li><li>Betriebe &amp; Anlagen</li><li>Leiter (inkl. Stufen &amp; Leiter-Upgrades)</li><li>Upgrades (Betrieb &amp; global)</li></ul></div>' +
-    '<div><h3 style="font-size:14px">Bleibt für immer</h3><ul class="liste-plain"><li>Alle Hof-Engel 👼</li><li>Engel-Upgrades ✨</li><li>Deine Statistik</li><li>Deine Einstellungen</li></ul></div></div></div>';
+    '<div><h3 style="font-size:14px">Bleibt für immer</h3><ul class="liste-plain"><li>Alle Hof-Engel 👼</li><li>Engel-Upgrades ✨</li><li>Deine Erfolge 🏅</li><li>Deine Statistik</li><li>Deine Einstellungen</li></ul></div></div></div>';
   /* ---------- Engel-Upgrades (v4: Sammel-Zeile + nächste 8 offene) ---------- */
   const ez = HK.engelUpgradesZaehler(stand);
   const ek = document.createElement('div');
@@ -678,6 +784,21 @@ function geldPartikel(betrag) {
 /* ---------- Tick ---------- */
 let letzterTick = Date.now();
 let speicherTimer = 0;
+let hausTimer = 0;
+/* Hausaufgaben im Tick (v4.5): Erfolge prüfen (billige Rechenbedingungen,
+   läuft jeden Tick) und – gedrosselt alle ~5 Sek. – den Berliner Spieltag
+   merken. Neu freigeschaltete Erfolge werden mit Feier-Toast gemeldet. */
+function erfolgeTick() {
+  const neu = HK.erfolgePruefen(stand);
+  if (neu.length) {
+    neu.forEach(e => {
+      tonEngel();
+      toast('🏅 Erfolg freigeschaltet: ' + e.name + '! Belohnung bei „Frei“ abholen 🎁', true);
+    });
+    if (ansicht === 'freischaltungen') renderFreischaltungen();
+    sichern();
+  }
+}
 function tick(sofort) {
   const jetzt = Date.now();
   /* Fällige Zyklen ohne Leiter vorher merken (für den Münz-Ton). */
@@ -697,7 +818,10 @@ function tick(sofort) {
   stand.statistik.spielzeitSek += (jetzt - letzterTick) / 1000;
   letzterTick = jetzt;
   renderKopf(false);
-  if (ansicht === 'betriebe') balkenAktualisieren(jetzt);
+  if (ansicht === 'betriebe') { balkenAktualisieren(jetzt); tagesbonusTick(); }
+  erfolgeTick();
+  hausTimer += 1;
+  if (hausTimer >= 50) { hausTimer = 0; HK.spieltagMerken(stand, jetzt); }
   speicherTimer += 1;
   if (speicherTimer >= 50 || sofort) { speicherTimer = 0; sichern(); }
 }
@@ -721,7 +845,7 @@ function balkenAktualisieren(jetzt) {
     } else {
       ref.balken.style.width = Math.round(f * 1000) / 10 + '%';
       const restSek = HK.dauerSekunden(stand, i) * (1 - f);
-      ref.balkentext.textContent = HK.formatGeld(HK.ertragProZyklus(stand, i)) + ' · noch ' + HK.formatDauer(Math.max(0, restSek));
+      ref.balkentext.textContent = Math.round(f * 100) + ' % · ' + HK.formatGeld(HK.ertragProZyklus(stand, i)) + ' · noch ' + HK.formatDauer(Math.max(0, restSek));
     }
     const preis = HK.kaufPreis(i, anlagen, stand.kaufMenge);
     if (anlagen >= HK.MAX_ANLAGEN) {
@@ -828,6 +952,14 @@ function start() {
   stand = geladen.stand;
   document.body.classList.toggle('ohne-animationen', stand.einstellungen.animationen === false);
   spezialInit();
+  /* v4.5: Heutigen Berliner Spieltag merken und Erfolge einmalig prüfen.
+     Wer durch die neue Version rückwirkend Erfolge erfüllt, bekommt eine
+     Sammel-Meldung (keine 20 Einzel-Toasts). */
+  HK.spieltagMerken(stand, Date.now());
+  const neueErfolgeStart = HK.erfolgePruefen(stand);
+  if (neueErfolgeStart.length) {
+    setTimeout(() => toast('🏅 ' + neueErfolgeStart.length + (neueErfolgeStart.length === 1 ? ' Erfolg' : ' Erfolge') + ' freigeschaltet! Belohnungen warten bei „Frei“ 🎁', true), 900);
+  }
   if (geladen.wiederhergestellt) setTimeout(() => toast('🛟 Spielstand war beschädigt – Sicherung wiederhergestellt'), 600);
   document.querySelectorAll('.menge-knopf').forEach(x => x.classList.toggle('aktiv', Number(x.getAttribute('data-menge')) === stand.kaufMenge));
   /* Offline-Verdienst der Leiter-Betriebe (offline=true: „Zweite Schicht" zählt doppelt) */

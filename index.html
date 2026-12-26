@@ -31,12 +31,13 @@
       <span><b id="engelAnzahl">0</b> Engel<br><small id="engelBonus">+0 % Ertrag</small></span>
     </div>
   </div>
-  <div class="kopf-version">🌾 Chantis Hof-Kapitalist · Version <span class="app-version">4.4</span></div>
+  <div class="kopf-version">🌾 Chantis Hof-Kapitalist · Version <span class="app-version">4.5</span></div>
 </header>
 
 <main id="app">
   <!-- BETRIEBE -->
   <section id="ansicht-betriebe" class="ansicht aktiv">
+    <div id="tagesbonusKarte"></div>
     <div class="mengen-zeile">
       <span class="mengen-label">Kaufmenge:</span>
       <div class="mengen-gruppe" id="mengenGruppe">
@@ -59,14 +60,15 @@
   <!-- UPGRADES -->
   <section id="ansicht-upgrades" class="ansicht">
     <h2>⬆️ Upgrades</h2>
-    <p class="erklaerung">Upgrades machen deine Betriebe für immer stärker: Je Betrieb gibt es 120 Gewinn-Stufen und 30 Tempo-Stufen (die ersten Stufen ab 10 Anlagen, danach geht es weiter bis 99.999 Anlagen – jede 5. fortgesetzte Stufe gibt sogar ×7), dazu 140 globale Upgrades für alle Betriebe – auch welche, die deine Hof-Engel stärker machen. Bei einer Hof-Übergabe gehen die Geld-Upgrades verloren. Mit dem goldenen Knopf ⚡ oben kaufst du alle Upgrades, die du dir gerade leisten kannst, auf einmal.</p>
+    <p class="erklaerung">Upgrades machen deine Betriebe für immer stärker: Je Betrieb gibt es 120 Gewinn-Stufen und 30 Tempo-Stufen (die ersten Stufen ab 10 Anlagen, danach geht es weiter bis 99.999 Anlagen – jede 5. fortgesetzte Stufe gibt sogar ×7), dazu 145 globale Upgrades für alle Betriebe – auch welche, die deine Hof-Engel stärker machen. Neu in 4.5: Marketing-Abteilung, Express-Logistik, Forschungs-Labor, die KI-Hofverwaltung (Gewinn ×4 für alle!) und die Goldenen Zeiten für stärkere Engel. Bei einer Hof-Übergabe gehen die Geld-Upgrades verloren. Mit dem goldenen Knopf ⚡ oben kaufst du alle Upgrades, die du dir gerade leisten kannst, auf einmal.</p>
     <div id="upgradesListe"></div>
   </section>
 
   <!-- FREISCHALTUNGEN -->
   <section id="ansicht-freischaltungen" class="ansicht">
     <h2>🔓 Freischaltungen</h2>
-    <p class="erklaerung">Bei 25, 100, 300, 500, 700 und 900 Anlagen verdoppelt sich das Tempo eines Betriebs, bei 50, 200, 400, 600, 800 und 1.000 Anlagen sein Gewinn. Dazu kommen 🍀 Spezial-Meilensteine bei schrägen Zahlen wie 77, 333 oder 777 – mit besonders fetten Belohnungen. Hier siehst du, was du schon geschafft hast – und was als Nächstes kommt.</p>
+    <p class="erklaerung">Bei 25, 100, 300, 500, 700 und 900 Anlagen verdoppelt sich das Tempo eines Betriebs, bei 50, 200, 400, 600, 800 und 1.000 Anlagen sein Gewinn. Dazu kommen 🍀 Spezial-Meilensteine bei schrägen Zahlen wie 77, 333 oder 777 – mit besonders fetten Belohnungen. Hier siehst du, was du schon geschafft hast – und was als Nächstes kommt. Oben warten außerdem deine 🏅 <b>Erfolge</b>: 20 Ziele mit Belohnungen, die dir auch nach einer Hof-Übergabe erhalten bleiben.</p>
+    <div id="erfolgeListe"></div>
     <div id="freischaltungenListe"></div>
   </section>
 
@@ -91,7 +93,7 @@
     </div>
     <div class="karte">
       <h3>🔄 App-Version &amp; Updates</h3>
-      <p class="erklaerung klein">Du nutzt <b>Version <span class="app-version">4.4</span></b> von Chantis Hof-Kapitalist. Normalerweise aktualisiert sich die App von allein – mit dem Knopf kannst du ein Update sofort erzwingen, falls mal eine alte Version auf dem Handy hängt.</p>
+      <p class="erklaerung klein">Du nutzt <b>Version <span class="app-version">4.5</span></b> von Chantis Hof-Kapitalist. Normalerweise aktualisiert sich die App von allein – mit dem Knopf kannst du ein Update sofort erzwingen, falls mal eine alte Version auf dem Handy hängt.</p>
       <div id="updateBanner" class="update-banner versteckt">
         <span id="updateBannerText">🎉 <b>Neue Version verfügbar!</b> Tippe auf „Jetzt aktualisieren“, um sie zu laden. Dein Spielstand bleibt erhalten.</span>
         <button id="updateJetztKnopf" class="knopf gold">Jetzt aktualisieren</button>
@@ -109,7 +111,8 @@
         3️⃣ <b>Leiter einstellen &amp; ausbauen</b> – dann läuft der Betrieb ganz von allein, auch offline. Jeder Leiter steigt bis Stufe 25 auf (jede Stufe +25 % Gewinn für seinen Betrieb, jede 5. Stufe +10 % Tempo) und hat 3 eigene Upgrades; Team-Upgrades wie der Personalrabatt oder die Zweite Schicht stärken alle Leiter zusammen.<br>
         4️⃣ <b>Meilensteine &amp; Upgrades</b> – Meilensteine verdoppeln abwechselnd Tempo und Gewinn (bis 1.000 Anlagen), Gewinn-Upgrades geben ×3 (bei 500 und 1.000 Anlagen sogar ×7), Tempo-Upgrades machen Betriebe doppelt so schnell.<br>
         🍀 <b>Spezial-Meilensteine</b> – bei Schnapszahlen und Glückszahlen wie 77, 111, 333 oder 777 gibt es extra-fette Boni, z. B. Gewinn ×7!<br>
-        5️⃣ <b>Hof-Engel sammeln</b> – Hof übergeben und für jeden Engel dauerhaft Bonus auf alle Erträge bekommen. Globale Upgrades wie die „Goldene Engel-Statue“ machen jeden Engel noch stärker. Engel kannst du auch für starke Engel-Upgrades ausgeben – aber Vorsicht: Ausgegebene Engel geben keinen Bonus mehr.
+        5️⃣ <b>Hof-Engel sammeln</b> – Hof übergeben und für jeden Engel dauerhaft Bonus auf alle Erträge bekommen. Globale Upgrades wie die „Goldene Engel-Statue“ machen jeden Engel noch stärker. Engel kannst du auch für starke Engel-Upgrades ausgeben – aber Vorsicht: Ausgegebene Engel geben keinen Bonus mehr.<br>
+        6️⃣ <b>Tagesbonus &amp; Erfolge</b> – Jeden Tag (Berliner Zeit) wartet oben bei den Betrieben dein 🎁 Tagesbonus: eine Stunde Verdienst deiner laufenden Betriebe. Und bei den Freischaltungen 🔓 sammeln sich 🏅 Erfolge mit Belohnungen – die bleiben dir für immer, auch nach einer Übergabe.
       </p>
     </div>
     <div class="karte">
@@ -129,7 +132,7 @@
       <p class="erklaerung klein">Löscht den kompletten Spielstand – auch die Hof-Engel. Das ist <b>nicht</b> die Hof-Übergabe (die findest du bei den Engeln).</p>
       <button id="resetKnopf" class="knopf gefahr">Spielstand komplett löschen</button>
     </div>
-    <p class="fuss-hinweis">Chantis Hof-Kapitalist · Version <span class="app-version">4.4</span> · Erstellt für Chanti 💚</p>
+    <p class="fuss-hinweis">Chantis Hof-Kapitalist · Version <span class="app-version">4.5</span> · Erstellt für Chanti 💚</p>
   </section>
 </main>
 

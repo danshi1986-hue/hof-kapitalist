@@ -1,4 +1,10 @@
-/* Chantis Hof-Kapitalist – dunkles Design (Dunkelgrün/Gold) wie Chanties Apps. */
+/* Chantis Hof-Kapitalist – dunkles Design (Dunkelgrün/Gold) wie Chanties Apps.
+   v4.5 „neumodern“: Glas-Effekte (halbtransparente Karten, feine Lichtränder,
+   weiche Schatten), animierter Farbverlauf im Kopf, eigene Farbwelt je
+   Betriebs-Karte, schwebende Glas-Navigation mit goldenem aktivem Reiter,
+   Glas-Toasts von oben und Gold-Schimmer auf der Geldanzeige. Alle
+   Animationen lassen sich über die Einstellung „Animationen“ abschalten
+   und respektieren prefers-reduced-motion. */
 :root {
   --bg: #0c120d;
   --flaeche: #16211a;
@@ -13,12 +19,17 @@
   --rot: #e5534b;
   --radius: 18px;
   --schatten: 0 6px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+  --glas-rand: rgba(255,255,255,.09);
+  --glas-schatten: 0 12px 28px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.10), inset 0 -1px 0 rgba(0,0,0,.25);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { -webkit-text-size-adjust: 100%; }
 body {
-  background: radial-gradient(120% 60% at 50% 0%, #16281a 0%, var(--bg) 55%) fixed, var(--bg);
+  background:
+    radial-gradient(90% 42% at 85% 0%, rgba(242,184,75,.07) 0%, transparent 60%),
+    radial-gradient(120% 60% at 50% 0%, #182c1c 0%, var(--bg) 55%) fixed,
+    var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   padding-bottom: 110px;
@@ -41,13 +52,21 @@ body {
 
 /* ---------- Kopf ---------- */
 #kopf {
-  position: sticky; top: 0; z-index: 20;
+  position: sticky; top: 0; z-index: 20; overflow: hidden;
   background: rgba(12,18,13,.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--rand);
   padding: 12px 14px;
 }
-.kopf-zeile { display: flex; gap: 10px; align-items: stretch; max-width: 720px; margin: 0 auto; }
-.geld-box { flex: 1; position: relative; background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche)); border: 1px solid var(--rand); border-radius: var(--radius); padding: 8px 14px; box-shadow: var(--schatten); }
+/* Langsam fließender Gold/Grün-Verlauf hinter dem Kopfbereich (v4.5). */
+#kopf::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, rgba(242,184,75,.17), rgba(126,217,87,.10) 42%, rgba(242,184,75,.04) 68%, rgba(126,217,87,.15));
+  background-size: 220% 100%;
+  animation: kopfFluss 16s ease-in-out infinite alternate;
+}
+@keyframes kopfFluss { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+.kopf-zeile { display: flex; gap: 10px; align-items: stretch; max-width: 720px; margin: 0 auto; position: relative; z-index: 1; }
+.geld-box { flex: 1; position: relative; background: linear-gradient(180deg, rgba(40,57,44,.88), rgba(22,33,26,.92)); border: 1px solid var(--glas-rand); border-radius: var(--radius); padding: 8px 14px; box-shadow: var(--glas-schatten); }
 .geld-partikel {
   position: absolute; top: 6px; z-index: 5; pointer-events: none;
   color: var(--gold); font-weight: 800; font-size: 17px; white-space: nowrap;
@@ -60,17 +79,30 @@ body {
   100% { opacity: 0; transform: translateY(-46px) scale(1); }
 }
 .geld-label { font-size: 12px; color: var(--gedaempft); font-weight: 600; }
-.geld-wert { font-size: 30px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1.15; transition: transform .15s ease; }
+/* Größer, fetter und mit weichem Gold-Schimmer (v4.5). */
+.geld-wert {
+  font-size: 34px; font-weight: 900; letter-spacing: .01em;
+  font-variant-numeric: tabular-nums; line-height: 1.15; transition: transform .15s ease;
+  background: linear-gradient(100deg, #e09c1f 0%, var(--gold) 35%, #ffedb5 50%, var(--gold) 65%, #e09c1f 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent;
+  animation: geldSchimmer 7s linear infinite;
+}
+@keyframes geldSchimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .geld-wert { background: none; color: var(--gold); animation: none; }
+}
 .geld-wert.puls { transform: scale(1.04); }
 .engel-chip {
   display: flex; align-items: center; gap: 8px;
-  background: linear-gradient(180deg, var(--flaeche-2), var(--flaeche));
-  border: 1px solid var(--rand); border-radius: var(--radius); padding: 8px 12px; box-shadow: var(--schatten);
+  background: linear-gradient(180deg, rgba(40,57,44,.88), rgba(22,33,26,.92));
+  border: 1px solid var(--glas-rand); border-radius: var(--radius); padding: 8px 12px; box-shadow: var(--glas-schatten);
   font-size: 14px; line-height: 1.25;
 }
 .engel-chip small { color: var(--gedaempft); }
 .engel-icon { font-size: 26px; }
-.kopf-version { max-width: 720px; margin: 6px auto 0; text-align: center; font-size: 12px; color: var(--gedaempft); letter-spacing: .02em; }
+.kopf-version { max-width: 720px; margin: 6px auto 0; text-align: center; font-size: 12px; color: var(--gedaempft); letter-spacing: .02em; position: relative; z-index: 1; }
 .kopf-version .app-version { color: var(--gold); font-weight: 700; }
 
 /* ---------- Update-Banner ---------- */
@@ -88,7 +120,9 @@ body {
 .ansicht { display: none; }
 .ansicht.aktiv { display: block; animation: einblenden .22s ease; }
 @keyframes einblenden { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: none;} }
-h2 { font-size: 22px; margin-bottom: 6px; }
+h2 { display: flex; align-items: center; gap: 10px; font-size: 22px; margin-bottom: 6px; }
+/* Kleiner Gold-Strich vor jeder Sektions-Überschrift (v4.5). */
+h2::before { content: ''; flex: 0 0 auto; width: 5px; height: 24px; border-radius: 3px; background: linear-gradient(180deg, var(--gold), var(--akzent)); box-shadow: 0 0 10px rgba(242,184,75,.45); }
 h3 { font-size: 17px; margin-bottom: 8px; }
 .erklaerung { color: var(--gedaempft); font-size: 14px; line-height: 1.45; margin-bottom: 12px; }
 .erklaerung.klein { font-size: 13px; }
@@ -106,19 +140,30 @@ h3 { font-size: 17px; margin-bottom: 8px; }
 
 /* ---------- Betriebs-Karten ---------- */
 .betrieb-karte {
+  position: relative; overflow: hidden;
   background: linear-gradient(165deg, #24382a 0%, var(--flaeche-2) 45%, var(--flaeche) 100%);
   border: 1px solid var(--rand); border-radius: var(--radius);
   box-shadow: 0 10px 24px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.09);
   padding: 14px; margin-bottom: 12px;
   transition: transform .18s ease, box-shadow .18s ease;
 }
+/* Eigene Farbwelt je Betrieb (v4.5): dezente Tönung über die Kartenecke,
+   die Farbe setzt die App als CSS-Variable (--karte-farbe). */
+.betrieb-karte::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(135deg, var(--karte-farbe, var(--akzent)) 0%, transparent 55%);
+  opacity: .13;
+}
+.betrieb-karte > * { position: relative; z-index: 1; }
 .betrieb-karte:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.1); }
 .betrieb-karte.vorschau { opacity: .55; filter: grayscale(.5); }
 .betrieb-kopf { display: flex; align-items: center; gap: 12px; }
 .betrieb-icon {
   width: 58px; height: 58px; flex: 0 0 58px; border-radius: 16px;
   background: linear-gradient(160deg, #3a5a3c, var(--flaeche-3));
+  background: color-mix(in srgb, var(--karte-farbe, var(--akzent)) 24%, #22301f);
   border: 1px solid rgba(242,184,75,.45);
+  border-color: color-mix(in srgb, var(--karte-farbe, var(--akzent)) 55%, transparent);
   box-shadow: 0 4px 12px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.15);
   display: flex; align-items: center; justify-content: center; font-size: 32px;
 }
@@ -193,9 +238,17 @@ h3 { font-size: 17px; margin-bottom: 8px; }
 .karte-name { font-size: 17px; font-weight: 800; }
 .karte-unter { color: var(--gedaempft); font-size: 13px; line-height: 1.4; }
 .status-ok { color: var(--akzent); font-weight: 800; }
+.status-gesperrt { color: var(--gedaempft); font-size: 18px; padding: 4px 6px; }
 .preis-zeile { margin-top: 10px; display: flex; gap: 10px; align-items: center; }
 .preis-zeile .knopf { flex: 1; }
 .sperr-hinweis { color: var(--gold); font-size: 13px; font-weight: 600; }
+
+/* Tagesbonus-Karte: goldener Rahmen, solange der Bonus bereitliegt (v4.5). */
+.bonus-karte { border-color: rgba(242,184,75,.55); box-shadow: 0 10px 24px rgba(0,0,0,.42), 0 0 22px rgba(242,184,75,.16), inset 0 1px 0 rgba(255,255,255,.09); }
+.bonus-karte.abgeholt { border-color: var(--rand); box-shadow: 0 8px 20px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.07); opacity: .88; }
+.bonus-karte .preis-zeile .knopf { width: 100%; }
+#bonusCountdown { color: var(--gold); font-variant-numeric: tabular-nums; }
+.erfolge-karte .preis-zeile { min-height: 56px; }
 
 /* Statistik */
 .stat-gitter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
@@ -236,12 +289,14 @@ textarea {
 .overlay-karte p { color: var(--gedaempft); line-height: 1.55; margin-bottom: 18px; }
 .overlay-karte p b { color: var(--gold); }
 
+/* Toasts als schwebende Glas-Karten von oben (v4.5). */
 #toast {
-  position: fixed; left: 50%; bottom: 104px; transform: translateX(-50%) translateY(20px);
-  background: var(--flaeche-3); color: var(--text); border: 1px solid var(--rand);
-  padding: 11px 18px; border-radius: 99px; font-weight: 700; font-size: 14px;
+  position: fixed; left: 50%; top: calc(108px + env(safe-area-inset-top)); transform: translateX(-50%) translateY(-16px);
+  background: rgba(40,57,44,.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  color: var(--text); border: 1px solid var(--glas-rand);
+  padding: 12px 20px; border-radius: 18px; font-weight: 700; font-size: 14px;
   opacity: 0; pointer-events: none; transition: all .25s ease; z-index: 70; max-width: 92vw; text-align: center;
-  box-shadow: var(--schatten);
+  box-shadow: var(--glas-schatten);
 }
 #toast.sichtbar { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast.feier {
@@ -267,7 +322,8 @@ textarea {
   padding: 8px 2px; border-radius: 17px; min-height: 52px;
 }
 .nav-icon { font-size: 21px; }
-.nav-knopf.aktiv { background: linear-gradient(180deg, var(--flaeche-3), var(--flaeche-2)); color: var(--text); box-shadow: inset 0 0 0 1px var(--rand); }
+/* Aktiver Reiter in Gold (v4.5): Gold-Verlauf mit dunklem Icon und Text. */
+.nav-knopf.aktiv { background: linear-gradient(180deg, #ffd98a, var(--gold) 55%, #d99a1f); color: #241a02; box-shadow: 0 4px 14px rgba(242,184,75,.35), inset 0 1px 0 rgba(255,255,255,.5); }
 .nav-knopf.aktiv .nav-icon { transform: scale(1.15); }
 
 @media (max-width: 380px) {
@@ -279,8 +335,13 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01s !important; transition-duration: .01s !important; }
 }
-/* Animationen aus (Einstellung): kein Glanz, keine Partikel, keine Feier-Animation */
+/* Animationen aus (Einstellung): kein Glanz, keine Partikel, keine Feier-Animation,
+   auch kein Kopf-Fluss und kein Geld-Schimmer (v4.5) */
 body.ohne-animationen .balken-fuellung,
 body.ohne-animationen .lade-fuellung,
-body.ohne-animationen #toast.feier { animation: none !important; }
+body.ohne-animationen #toast.feier,
+body.ohne-animationen #kopf::before,
+body.ohne-animationen .geld-wert,
+body.ohne-animationen .ansicht.aktiv { animation: none !important; }
+body.ohne-animationen .geld-wert { background-position: 50% 0; }
 body.ohne-animationen .geld-partikel { display: none !important; }

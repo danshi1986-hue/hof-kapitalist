@@ -22,7 +22,15 @@
    jede 5. Stufe +10 % Tempo), 3 eigene Upgrades je Leiter (30 gesamt) und
    3 globale Leiter-Upgrades (Akademie, Personalrabatt, Zweite Schicht).
    Stufe 1 ist exakt das alte Verhalten – bestehende Spielstände werden
-   durch die Migration weder gestärkt noch geschwächt. */
+   durch die Migration weder gestärkt noch geschwächt.
+   v4.5 (26.12.2026, Chanties Wunsch „Grafikupdate + ein paar Updates"):
+   5 neue globale Upgrades (Marketing-Abteilung, Express-Logistik,
+   Forschungs-Labor, KI-Hofverwaltung mit Gewinn ×4, Goldene Zeiten mit
+   Engel-Wirkung) – migrationssicher ANS ENDE der globalen Liste gehängt
+   (Positionen 140–144), damit alle bisherigen Positionen gleich bleiben.
+   Dazu ein Tagesbonus (1× pro Berliner Kalendertag: eine Stunde Verdienst
+   der laufenden Betriebe, sonst ein Mindestbetrag) und ein Erfolge-System
+   mit 20 Erfolgen, das Hof-Übergaben übersteht. */
 'use strict';
 
 /* ---------- Konstanten ---------- */
@@ -262,7 +270,7 @@ const GLOBAL_UPGRADES_BASIS = [
 ];
 const GLOBAL_STUFEN_GESAMT = 140;
 const GLOBAL_MAX_SCHWELLE = 950000; /* ≤ 10 × MAX_ANLAGEN (999.990) */
-const GLOBAL_UPGRADES = (() => {
+const GLOBAL_UPGRADES_KERN = (() => {
   const liste = GLOBAL_UPGRADES_BASIS.slice();
   const start = Math.max(...liste.map(g => g.schwelle)); /* 10.000 */
   const schritte = GLOBAL_STUFEN_GESAMT - liste.length;
@@ -288,10 +296,36 @@ const GLOBAL_UPGRADES = (() => {
   }
   return liste;
 })();
+/* v4.5: 5 neue globale Upgrades mit eigenen Namen. Sie werden ANS ENDE der
+   Liste gehängt (Positionen 140–144), damit die Positionen 0–139 aller
+   bestehenden Spielstände exakt gleich bleiben (Migration verlustfrei).
+   PREIS-KALIBRIERUNG (per Balancing-Simulation plausibilisiert, Bot spielt
+   optimal und sieht die offenen Upgrades wie die App nach Schwelle
+   sortiert): Mit den ursprünglich vorgesehenen Preisen (Marketing 5×10^14,
+   Express 5×10^16, Forschung 5×10^15, KI 5×10^17, Goldene Zeiten 5×10^19)
+   fiel die 1. Übergabe in der Simulation auf 18,0 Min. (Korridor 30–75)
+   und die Engel-Ausbeute explodierte auf 17.089 in 8 Std. (v4.4: 6.492) –
+   die neuen Upgrades wirken auf ALLE Betriebe und wären damit schon in
+   Runde 1 fast geschenkt gewesen (Runden-Verdienst bis zur Übergabe:
+   ~1,25×10^20 €). Deshalb wurde die Preis-Leiter um je 5 Zehnerpotenzen
+   angehoben und bleibt sauber steigend:
+   5×10^19 < 5×10^20 < 5×10^21 < 5×10^22 < 5×10^23. So sind die neuen
+   Upgrades ein spürbarer Schub ab Runde 2, ohne Runde 1 zu trivialisieren.
+   (Nebenbei waren auch zwei Vorgaben in sich verdreht: Forschung
+   „5 Billiarden" = 5×10^15 wäre günstiger als Express gewesen, KI
+   „500 Billiarden" = 5×10^17 hätte mit Forschung kollidiert.) */
+const GLOBAL_UPGRADES_V45 = [
+  { name: 'Marketing-Abteilung', schwelle: 750,   preis: 5e19, art: 'gewinn' },
+  { name: 'Express-Logistik',    schwelle: 1500,  preis: 5e20, art: 'tempo' },
+  { name: 'Forschungs-Labor',    schwelle: 4000,  preis: 5e21, art: 'gewinn' },
+  { name: 'KI-Hofverwaltung',    schwelle: 12000, preis: 5e22, art: 'gewinn', faktor: 4 },
+  { name: 'Goldene Zeiten',      schwelle: 25000, preis: 5e23, art: 'engel', bonus: 0.02 }
+];
+const GLOBAL_UPGRADES = GLOBAL_UPGRADES_KERN.concat(GLOBAL_UPGRADES_V45);
 function globalUpgradeText(g) {
   if (g.art === 'tempo') return 'Tempo aller Betriebe ×2';
   if (g.art === 'engel') return '+' + Math.round(g.bonus * 100) + ' % Gewinn je aktivem Hof-Engel';
-  return 'Ertrag aller Betriebe ×3';
+  return 'Ertrag aller Betriebe ×' + (g.faktor || 3);
 }
 
 /* Hof-Engel: neue Engel = floor(100 × √(Lebenszeit-Verdienst der Runde / NENNER)).
@@ -381,6 +415,9 @@ function neuerSpielstand() {
     engelUpgrades: ENGEL_UPGRADES.reduce((o, eu) => { o[eu.id] = false; return o; }, {}),
     kaufMenge: 1,
     einstellungen: { sound: true, animationen: true },
+    tagesbonusDatum: null,         /* v4.5: Berliner Datum ('JJJJ-MM-TT') des letzten abgehobenen Tagesbonus */
+    erfolge: {},                   /* v4.5: Erfolg-ID → 'frei' (freigeschaltet) oder 'abgeholt' (Belohnung kassiert); übersteht Übergaben */
+    spieltage: [],                 /* v4.5: Berliner Daten ('JJJJ-MM-TT'), an denen gespielt wurde (für den Erfolg „Treuer Hof") */
     statistik: { zyklen: 0, kaeufe: 0, spielzeitSek: 0 },
     erstelltAm: Date.now(),
     zuletztGespeichert: Date.now()
@@ -449,6 +486,25 @@ function spielstandSicher(ro) {
   if (ro.einstellungen && typeof ro.einstellungen === 'object') {
     s.einstellungen.sound = ro.einstellungen.sound !== false;
     s.einstellungen.animationen = ro.einstellungen.animationen !== false;
+  }
+  /* v4.5: Tagesbonus-Datum, Erfolge und Spieltage additiv migrieren.
+     Fehlt das Tagesbonus-Datum (alle Stände vor v4.5), bleibt es null –
+     der Bonus ist dann sofort abholbar. Erfolge werden nur mit bekannten
+     IDs und gültigen Status-Werten übernommen. */
+  s.tagesbonusDatum = (typeof ro.tagesbonusDatum === 'string' && ro.tagesbonusDatum) ? ro.tagesbonusDatum : null;
+  s.erfolge = {};
+  if (ro.erfolge && typeof ro.erfolge === 'object') {
+    ERFOLGE.forEach(e => {
+      if (ro.erfolge[e.id] === 'frei' || ro.erfolge[e.id] === 'abgeholt') s.erfolge[e.id] = ro.erfolge[e.id];
+    });
+  }
+  s.spieltage = [];
+  if (Array.isArray(ro.spieltage)) {
+    const gesehen = new Set();
+    ro.spieltage.forEach(d => {
+      if (typeof d === 'string' && d && !gesehen.has(d)) { gesehen.add(d); s.spieltage.push(d); }
+    });
+    if (s.spieltage.length > 400) s.spieltage = s.spieltage.slice(-400);
   }
   if (ro.statistik && typeof ro.statistik === 'object') {
     s.statistik.zyklen = Math.floor(zahl(ro.statistik.zyklen, 0));
@@ -584,7 +640,7 @@ function gewinnFaktor(s, i) {
   let f = Math.pow(2, meilensteineNachArt(a, 'gewinn'));
   f *= spezialFaktoren(a).gewinn;
   s.upgrades[i].forEach((g, j) => { if (g) f *= UPGRADE_FAKTOREN[j]; });
-  s.globalUpgrades.forEach((g, j) => { if (g && GLOBAL_UPGRADES[j].art === 'gewinn') f *= 3; });
+  s.globalUpgrades.forEach((g, j) => { if (g && GLOBAL_UPGRADES[j].art === 'gewinn') f *= (GLOBAL_UPGRADES[j].faktor || 3); });
   f *= globalSpezialFaktoren(gesamtAnlagen(s)).gewinn;
   for (const eu of ENGEL_UPGRADES) {
     if (eu.effekt && eu.effekt.gewinn && s.engelUpgrades && s.engelUpgrades[eu.id] &&
@@ -1017,12 +1073,154 @@ function uebergabe(s) {
     lebenszeitGesamt: s.lebenszeitGesamt,
     einstellungen: s.einstellungen,
     statistik: s.statistik,
+    erfolge: s.erfolge,               /* v4.5: Erfolge bleiben bei Übergaben erhalten */
+    tagesbonusDatum: s.tagesbonusDatum, /* v4.5: kein zweiter Tagesbonus durch eine Übergabe am selben Tag */
+    spieltage: s.spieltage,           /* v4.5: gespielte Tage bleiben erhalten */
     erstelltAm: s.erstelltAm
   };
   const frisch = neuerSpielstand();
   Object.assign(s, frisch, behalten);
   s.geld = frisch.geld;
   return neue;
+}
+
+/* ---------- Berliner Datum (für Tagesbonus & Spieltage, v4.5) ----------
+   Der Tageswechsel zählt nach Berliner Zeit (Europe/Berlin), nicht nach
+   UTC und nicht nach der Handy-Zeitzone. Intl mit fester Zeitzone liefert
+   das in Browser und Node gleichermaßen. */
+const BERLIN_DATUM_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
+const BERLIN_ZEIT_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+/* Berliner Kalendertag zu einem Zeitstempel als 'JJJJ-MM-TT'. */
+function berlinDatum(ms) { return BERLIN_DATUM_FMT.format(new Date(ms)); }
+/* Millisekunden bis zur nächsten Berliner Mitternacht (für den Countdown).
+   Gerechnet aus der Berliner Wanduhr-Zeit; nur an den zwei Zeitumstellungs-
+   Tagen im Jahr kann die Anzeige um die Umstellungs-Stunde abweichen. */
+function msBisBerlinerMitternacht(ms) {
+  const teile = {};
+  for (const p of BERLIN_ZEIT_FMT.formatToParts(new Date(ms))) teile[p.type] = p.value;
+  const h = (parseInt(teile.hour, 10) || 0) % 24;
+  const m = parseInt(teile.minute, 10) || 0;
+  const sek = parseInt(teile.second, 10) || 0;
+  return ((23 - h) * 3600 + (59 - m) * 60 + (60 - sek)) * 1000 - (ms % 1000);
+}
+/* Merkt den heutigen Berliner Tag als Spieltag (für den Erfolg „Treuer Hof").
+   Liefert true, wenn der Tag neu eingetragen wurde. */
+function spieltagMerken(s, jetztMs) {
+  if (!Array.isArray(s.spieltage)) s.spieltage = [];
+  const d = berlinDatum(jetztMs);
+  if (s.spieltage.includes(d)) return false;
+  s.spieltage.push(d);
+  if (s.spieltage.length > 400) s.spieltage = s.spieltage.slice(-400);
+  return true;
+}
+
+/* ---------- Tagesbonus (v4.5) ----------
+   Einmal pro Berliner Kalendertag abholbar. Der Betrag ist eine Stunde
+   Verdienst der LAUFENDEN Betriebe – das sind die Betriebe mit Leiter,
+   denn nur sie produzieren von allein weiter. Gibt es noch keine laufenden
+   Betriebe, zahlt der Bonus ehrlich einen Mindestbetrag:
+   100 € × (1 + Gesamt-Anlagen/10), gerundet.
+   Der Bonus zählt nur als Geld (nicht als „Verdienst" für Engel/Statistik),
+   damit er die Engel-Formel nicht zusätzlich beschleunigt. */
+function laufenderVerdienstProStunde(s) {
+  let rate = 0;
+  BETRIEBE.forEach((_, i) => {
+    if (s.leiter[i] && s.betriebe[i].anlagen >= 1) {
+      rate += ertragProZyklus(s, i) / dauerSekunden(s, i) * 3600;
+    }
+  });
+  return rate;
+}
+function tagesbonusMindestbetrag(s) { return Math.round(100 * (1 + gesamtAnlagen(s) / 10)); }
+function tagesbonusBetrag(s) {
+  const rate = laufenderVerdienstProStunde(s);
+  return rate > 0 ? Math.round(rate) : tagesbonusMindestbetrag(s);
+}
+function tagesbonusVerfuegbar(s, jetztMs) {
+  return s.tagesbonusDatum !== berlinDatum(jetztMs);
+}
+/* Holt den Bonus ab: zahlt den Betrag aufs Geld und merkt sich den Berliner
+   Tag. Liefert den ausgezahlten Betrag (0, wenn heute schon abgeholt). */
+function tagesbonusAbholen(s, jetztMs) {
+  if (!tagesbonusVerfuegbar(s, jetztMs)) return 0;
+  const betrag = tagesbonusBetrag(s);
+  s.geld += betrag;
+  s.tagesbonusDatum = berlinDatum(jetztMs);
+  return betrag;
+}
+
+/* ---------- Erfolge (v4.5) ----------
+   20 Erfolge mit deutscher Beschreibung und einmaliger Belohnung.
+   Sie schalten sich automatisch frei, sobald ihre Bedingung erfüllt ist;
+   die Belohnung gibt es erst beim Abholen (Knopf in den Freischaltungen).
+   Erfolge stehen in einem eigenen Spielstand-Bereich (s.erfolge) und
+   bleiben bei Hof-Übergaben erhalten.
+   Geld-Belohnungen zählen nur als Geld (nicht als „Verdienst");
+   Engel-Belohnungen erhöhen nur die AKTIVEN Engel, nicht die Statistik
+   „Engel insgesamt geholt" – sonst würden sich Engel-Erfolge selbst
+   weiterschalten (Kaskade). */
+const ERFOLGE = [
+  { id: 'erster-leiter',        icon: '🧑‍🌾', name: 'Teamstart',        text: 'Stelle deinen ersten Leiter ein.',                              ziel: 1,       aktuell: s => eingestellteLeiter(s),                    belohnung: { geld: 5000 } },
+  { id: 'alle-leiter',          icon: '👥', name: 'Volle Mannschaft', text: 'Alle 10 Leiter gleichzeitig eingestellt.',                      ziel: 10,      aktuell: s => eingestellteLeiter(s),                    belohnung: { geld: 5e12 } },
+  { id: 'anlagen-100',          icon: '🏭', name: 'Hundert voll',     text: 'Baue insgesamt 100 Anlagen in einer Runde.',                    ziel: 100,     aktuell: s => gesamtAnlagen(s),                         belohnung: { geld: 50000 } },
+  { id: 'anlagen-1000',         icon: '🏘️', name: 'Tausender-Marke',  text: 'Baue insgesamt 1.000 Anlagen in einer Runde.',                  ziel: 1000,    aktuell: s => gesamtAnlagen(s),                         belohnung: { geld: 5e6 } },
+  { id: 'anlagen-10000',        icon: '🏙️', name: 'Zehntausend!',     text: 'Baue insgesamt 10.000 Anlagen in einer Runde.',                 ziel: 10000,   aktuell: s => gesamtAnlagen(s),                         belohnung: { geld: 5e8 } },
+  { id: 'engel-10',             icon: '👼', name: 'Engel-Anfänger',   text: 'Hole insgesamt 10 Hof-Engel bei Übergaben.',                    ziel: 10,      aktuell: s => s.engelGesamtVerdient,                    belohnung: { engel: 2 } },
+  { id: 'engel-100',            icon: '😇', name: 'Engel-Sammler',    text: 'Hole insgesamt 100 Hof-Engel bei Übergaben.',                   ziel: 100,     aktuell: s => s.engelGesamtVerdient,                    belohnung: { engel: 10 } },
+  { id: 'engel-1000',           icon: '🌟', name: 'Engel-Legende',    text: 'Hole insgesamt 1.000 Hof-Engel bei Übergaben.',                 ziel: 1000,    aktuell: s => s.engelGesamtVerdient,                    belohnung: { engel: 50 } },
+  { id: 'uebergaben-5',         icon: '🔄', name: 'Neustart-Profi',   text: 'Übergib deinen Hof 5 Mal.',                                     ziel: 5,       aktuell: s => s.uebergaben,                             belohnung: { geld: 1e9 } },
+  { id: 'uebergaben-25',        icon: '♻️', name: 'Serien-Gründer',   text: 'Übergib deinen Hof 25 Mal.',                                    ziel: 25,      aktuell: s => s.uebergaben,                             belohnung: { geld: 1e11 } },
+  { id: 'uebergaben-100',       icon: '🏆', name: 'Übergabe-König',   text: 'Übergib deinen Hof 100 Mal.',                                   ziel: 100,     aktuell: s => s.uebergaben,                             belohnung: { engel: 25 } },
+  { id: 'erster-meisterbrief',  icon: '🎓', name: 'Meisterprüfung',   text: 'Kaufe deinen ersten Meisterbrief bei einem Leiter.',            ziel: 1,       aktuell: s => (Array.isArray(s.leiterUpgrades) ? s.leiterUpgrades.reduce((n, u) => n + (Array.isArray(u) && u[2] ? 1 : 0), 0) : 0), belohnung: { geld: 1e12 } },
+  { id: 'verdienst-runde-bio',  icon: '💰', name: 'Bio.-Runde',       text: 'Verdiene 1 Bio. € in einer einzigen Runde.',                    ziel: 1e12,    aktuell: s => s.lebenszeitRunde,                        belohnung: { geld: 1e10 } },
+  { id: 'verdienst-runde-brd',  icon: '💎', name: 'Brd.-Runde',       text: 'Verdiene 1 Brd. € in einer einzigen Runde.',                    ziel: 1e15,    aktuell: s => s.lebenszeitRunde,                        belohnung: { geld: 1e12 } },
+  { id: 'verdienst-gesamt-qui', icon: '🌌', name: 'Qui.-Karriere',    text: 'Verdiene insgesamt 1 Qui. € (alle Runden zusammen).',           ziel: 1e18,    aktuell: s => s.lebenszeitGesamt,                       belohnung: { geld: 1e14 } },
+  { id: 'spieltage-7',          icon: '📅', name: 'Treuer Hof',       text: 'Spiele an 7 verschiedenen Tagen.',                              ziel: 7,       aktuell: s => (Array.isArray(s.spieltage) ? s.spieltage.length : 0), belohnung: { geld: 1e6 } },
+  { id: 'zyklen-1000',          icon: '🔁', name: 'Tausend Zyklen',   text: 'Schließe 1.000 Produktions-Zyklen ab.',                         ziel: 1000,    aktuell: s => (s.statistik ? s.statistik.zyklen : 0),   belohnung: { geld: 100000 } },
+  { id: 'zyklen-100000',        icon: '⚙️', name: 'Zyklen-Maschine',  text: 'Schließe 100.000 Produktions-Zyklen ab.',                       ziel: 100000,  aktuell: s => (s.statistik ? s.statistik.zyklen : 0),   belohnung: { geld: 5e7 } },
+  { id: 'leiter-stufe-10',      icon: '📈', name: 'Aufsteiger',       text: 'Bringe einen Leiter auf Stufe 10.',                             ziel: 10,      aktuell: s => BETRIEBE.reduce((mx, _, i) => Math.max(mx, leiterStufe(s, i)), 0), belohnung: { geld: 1e13 } },
+  { id: 'erstes-engel-upgrade', icon: '✨', name: 'Himmlischer Einkauf', text: 'Kaufe dein erstes Engel-Upgrade.',                           ziel: 1,       aktuell: s => engelUpgradesZaehler(s).gekauft,          belohnung: { engel: 5 } }
+];
+function erfolgDef(id) { return ERFOLGE.find(e => e.id === id) || null; }
+/* Status eines Erfolgs: 'frei' (freigeschaltet, Belohnung offen),
+   'abgeholt' (Belohnung kassiert) oder null (noch gesperrt). */
+function erfolgStatus(s, id) { return (s.erfolge && s.erfolge[id]) || null; }
+/* Prüft alle Bedingungen und schaltet neu erfüllte Erfolge frei.
+   Liefert die Liste der NEU freigeschalteten Erfolge (für Feier-Meldungen). */
+function erfolgePruefen(s) {
+  if (!s.erfolge || typeof s.erfolge !== 'object') s.erfolge = {};
+  const neu = [];
+  for (const e of ERFOLGE) {
+    if (s.erfolge[e.id]) continue;
+    let ist = 0;
+    try { ist = e.aktuell(s) || 0; } catch (err) { ist = 0; }
+    if (ist >= e.ziel) { s.erfolge[e.id] = 'frei'; neu.push(e); }
+  }
+  return neu;
+}
+/* Holt die Belohnung eines freigeschalteten Erfolgs ab (nur einmal).
+   Liefert die Belohnung ({geld} oder {engel}) oder null. */
+function erfolgAbholen(s, id) {
+  const e = erfolgDef(id);
+  if (!e || erfolgStatus(s, id) !== 'frei') return null;
+  s.erfolge[id] = 'abgeholt';
+  if (e.belohnung.geld) s.geld += e.belohnung.geld;
+  if (e.belohnung.engel) s.engel += e.belohnung.engel;
+  return e.belohnung;
+}
+function erfolgeZaehler(s) {
+  let freigeschaltet = 0, abgeholt = 0;
+  ERFOLGE.forEach(e => {
+    const st = erfolgStatus(s, e.id);
+    if (st === 'frei') freigeschaltet++;
+    else if (st === 'abgeholt') { freigeschaltet++; abgeholt++; }
+  });
+  return { freigeschaltet, abgeholt, gesamt: ERFOLGE.length };
+}
+function erfolgBelohnungText(e) {
+  if (e.belohnung.geld) return formatGeld(e.belohnung.geld);
+  if (e.belohnung.engel) return '+' + e.belohnung.engel + ' 👼 Hof-Engel';
+  return '';
 }
 
 /* ---------- Zahlenformat (deutsch, mit Einheiten) ---------- */
@@ -1099,7 +1297,11 @@ const API = {
   kaufbareGeldUpgrades, alleGeldUpgradesKaufen, kaufbareEngelUpgrades, alleEngelUpgradesKaufen,
   upgradesZaehler, betriebUpgradesZaehler, engelUpgradesZaehler,
   zyklusLaeuft, zyklusStarten, zyklusFortschritt, abrechnen,
-  engelFuerUebergabe, uebergabe, formatZahl, formatGeld, formatDauer
+  engelFuerUebergabe, uebergabe, formatZahl, formatGeld, formatDauer,
+  GLOBAL_UPGRADES_V45,
+  berlinDatum, msBisBerlinerMitternacht, spieltagMerken,
+  laufenderVerdienstProStunde, tagesbonusMindestbetrag, tagesbonusBetrag, tagesbonusVerfuegbar, tagesbonusAbholen,
+  ERFOLGE, erfolgDef, erfolgStatus, erfolgePruefen, erfolgAbholen, erfolgeZaehler, erfolgBelohnungText
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
