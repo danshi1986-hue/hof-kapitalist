@@ -5,8 +5,11 @@ const HK = window.HK;
 const STAND_KEY = 'chantis-hofkapitalist-v1';
 const BACKUP_KEY = 'chantis-hofkapitalist-backups-v1';
 const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
-/* App-Version: EIN zentraler Ort – wird in Kopf, Einstellungen und Fußzeile angezeigt. */
-const VERSION = '4.2';
+/* App-Version: EIN zentraler Ort – wird in Kopf, Einstellungen und Fußzeile angezeigt.
+   RELEASE-REGEL: Bei jeder neuen Version alle drei Werte gemeinsam heben:
+   (1) diese VERSION-Konstante, (2) die Datei version.json, (3) den Cache-Namen in sw.js.
+   Die Tests gleichen die drei Werte gegeneinander ab. */
+const VERSION = '4.3';
 
 let stand = null;
 let ansicht = 'betriebe';
@@ -758,13 +761,20 @@ window.addEventListener('beforeunload', () => sichern());
 /* ---------- Service Worker & Updates ---------- */
 let swRegistrierung = null;
 let wartenderWorker = null;
+let serverVersion = null; /* zuletzt per version.json gesehene Server-Version (v4.3) */
+let updateNeugeladen = false;
 function updateStatusSetzen(text) {
   const el = $('updateStatus');
   if (el) el.textContent = text;
 }
 function updateBannerZeigen() {
   const b = $('updateBanner');
-  if (b) b.classList.remove('versteckt');
+  if (!b) return;
+  if (serverVersion) {
+    const t = $('updateBannerText');
+    if (t) t.innerHTML = '🎉 <b>Neue Version ' + serverVersion + ' verfügbar!</b> Tippe auf „Jetzt aktualisieren“, um sie zu laden. Dein Spielstand bleibt erhalten.';
+  }
+  b.classList.remove('versteckt');
 }
 function wartendenWorkerMerken(worker) {
   if (!worker) return;
@@ -773,22 +783,83 @@ function wartendenWorkerMerken(worker) {
      beim allerersten Besuch ist der erste Worker kein Update, sondern der Start. */
   if (navigator.serviceWorker.controller) updateBannerZeigen();
 }
+/* Genau EIN automatischer Reload pro Sitzung (Schleifen-Schutz per sessionStorage). */
+function updateNeuLaden() {
+  if (updateNeugeladen) return;
+  try {
+    if (sessionStorage.getItem('hk-update-reload')) return;
+    sessionStorage.setItem('hk-update-reload', '1');
+  } catch (e) { /* ohne sessionStorage zählt die Variable oben */ }
+  updateNeugeladen = true;
+  window.location.reload();
+}
+/* Versions-Vergleich je Zahlen-Segment: „4.10“ ist neuer als „4.9“. */
+function versionVergleich(a, b) {
+  const pa = String(a).split('.').map(x => parseInt(x, 10) || 0);
+  const pb = String(b).split('.').map(x => parseInt(x, 10) || 0);
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0) ? 1 : -1;
+  }
+  return 0;
+}
+/* Server-Version aus version.json holen – IMMER frisch aus dem Netz
+   (Zeitstempel-Parameter + no-store), damit der HTTP-Zwischenspeicher von
+   GitHub Pages (max-age=600) eine neue Version nicht versteckt – genau das
+   war der Fehler, als v4.2 online war, die App aber „neueste Version (4.1)“
+   meldete. */
+function serverVersionPruefen() {
+  if (typeof fetch !== 'function') return Promise.reject(new Error('fetch fehlt'));
+  return fetch('version.json?ts=' + Date.now(), { cache: 'no-store' })
+    .then(res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    })
+    .then(daten => {
+      if (!daten || typeof daten.version !== 'string' || !daten.version) throw new Error('version.json ohne Version');
+      return daten.version;
+    });
+}
 function updateSuchen() {
   if (!('serviceWorker' in navigator) || !swRegistrierung) {
     updateStatusSetzen('Updates hier nicht verfügbar – Seite neu laden');
     return;
   }
-  updateStatusSetzen('🔍 Suche nach Updates …');
-  swRegistrierung.update().then(() => {
-    setTimeout(() => {
-      if (wartenderWorker && navigator.serviceWorker.controller) {
-        updateBannerZeigen();
-        updateStatusSetzen('🎉 Eine neue Version ist da – siehe Hinweis oben.');
-      } else {
-        updateStatusSetzen('✅ Du hast die neueste Version (' + VERSION + ').');
-      }
-    }, 600);
-  }).catch(() => updateStatusSetzen('⚠️ Suche gerade nicht möglich – später erneut versuchen.'));
+  updateStatusSetzen('🔍 Suche läuft …');
+  serverVersionPruefen().then(gefunden => {
+    serverVersion = gefunden;
+    if (versionVergleich(gefunden, VERSION) > 0) {
+      updateBannerZeigen();
+      updateStatusSetzen('🎉 Neue Version ' + gefunden + ' verfügbar!');
+      /* Worker-Prüfung anstoßen, damit die neue Version gleich bereitsteht. */
+      swRegistrierung.update().catch(() => {});
+    } else if (wartenderWorker && navigator.serviceWorker.controller) {
+      updateBannerZeigen();
+      updateStatusSetzen('🎉 Neue Version verfügbar!');
+    } else {
+      updateStatusSetzen('✅ Du hast die neueste Version (' + VERSION + ').');
+    }
+  }).catch(() => updateStatusSetzen('⚠️ Prüfung gerade nicht möglich – bist du offline?'));
+}
+/* „Jetzt aktualisieren“: (a) Worker-Prüfung anstoßen, (b) wartenden Worker per
+   SKIP_WAITING übernehmen lassen (danach lädt controllerchange neu), (c) steht
+   nach ca. 3 Sekunden noch kein Worker bereit, hart neu laden – der Browser
+   holt dann die neue sw.js frisch. Höchstens ein Reload: updateNeuLaden. */
+function jetztAktualisieren() {
+  updateStatusSetzen('⏳ Aktualisiere … die App lädt gleich neu.');
+  if (swRegistrierung) swRegistrierung.update().catch(() => {});
+  if (wartenderWorker) {
+    wartenderWorker.postMessage({ type: 'SKIP_WAITING' });
+    return;
+  }
+  setTimeout(() => {
+    if (swRegistrierung && swRegistrierung.waiting) {
+      wartenderWorker = swRegistrierung.waiting;
+      wartenderWorker.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      updateNeuLaden();
+    }
+  }, 3000);
 }
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(reg => {
@@ -803,26 +874,21 @@ if ('serviceWorker' in navigator) {
     });
     /* Beim Start einmal automatisch suchen, damit wartende Versionen auffallen. */
     reg.update().catch(() => {});
+    /* Dazu die cache-unabhängige Versions-Prüfung (v4.3): Findet sie eine
+       neuere Server-Version, erscheint der Hinweis auch ohne wartenden Worker. */
+    serverVersionPruefen().then(gefunden => {
+      serverVersion = gefunden;
+      if (versionVergleich(gefunden, VERSION) > 0) {
+        updateBannerZeigen();
+        updateStatusSetzen('🎉 Neue Version ' + gefunden + ' verfügbar!');
+      }
+    }).catch(() => { /* beim Start still bleiben – keine falsche Meldung */ });
   }).catch(() => {});
   /* Nach dem Worker-Wechsel genau EINMAL neu laden (Schleifen-Schutz). */
-  let updateNeugeladen = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (updateNeugeladen) return;
-    try {
-      if (sessionStorage.getItem('hk-update-reload')) return;
-      sessionStorage.setItem('hk-update-reload', '1');
-    } catch (e) { /* ohne sessionStorage zählt die Variable oben */ }
-    updateNeugeladen = true;
-    window.location.reload();
-  });
+  navigator.serviceWorker.addEventListener('controllerchange', updateNeuLaden);
 }
 const updateKnopfEl = $('updateKnopf');
 if (updateKnopfEl) updateKnopfEl.addEventListener('click', updateSuchen);
 const updateJetztEl = $('updateJetztKnopf');
-if (updateJetztEl) updateJetztEl.addEventListener('click', () => {
-  if (wartenderWorker) {
-    updateStatusSetzen('⏳ Aktualisiere … die App lädt gleich neu.');
-    wartenderWorker.postMessage({ type: 'SKIP_WAITING' });
-  }
-});
+if (updateJetztEl) updateJetztEl.addEventListener('click', jetztAktualisieren);
 start();
