@@ -5,6 +5,8 @@ const HK = window.HK;
 const STAND_KEY = 'chantis-hofkapitalist-v1';
 const BACKUP_KEY = 'chantis-hofkapitalist-backups-v1';
 const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
+/* App-Version: EIN zentraler Ort – wird in Kopf, Einstellungen und Fußzeile angezeigt. */
+const VERSION = '4.1';
 
 let stand = null;
 let ansicht = 'betriebe';
@@ -676,6 +678,7 @@ $('willkommenKnopf').addEventListener('click', () => { $('willkommenKarte').clas
 
 /* ---------- Start ---------- */
 function start() {
+  document.querySelectorAll('.app-version').forEach(el => { el.textContent = VERSION; });
   const geladen = laden();
   stand = geladen.stand;
   document.body.classList.toggle('ohne-animationen', stand.einstellungen.animationen === false);
@@ -701,5 +704,74 @@ function start() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) sichern(); else { letzterTick = Date.now(); tick(true); } });
 window.addEventListener('beforeunload', () => sichern());
-if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+/* ---------- Service Worker & Updates ---------- */
+let swRegistrierung = null;
+let wartenderWorker = null;
+function updateStatusSetzen(text) {
+  const el = $('updateStatus');
+  if (el) el.textContent = text;
+}
+function updateBannerZeigen() {
+  const b = $('updateBanner');
+  if (b) b.classList.remove('versteckt');
+}
+function wartendenWorkerMerken(worker) {
+  if (!worker) return;
+  wartenderWorker = worker;
+  /* Nur als „Update“ anzeigen, wenn die App schon von einem Worker läuft –
+     beim allerersten Besuch ist der erste Worker kein Update, sondern der Start. */
+  if (navigator.serviceWorker.controller) updateBannerZeigen();
+}
+function updateSuchen() {
+  if (!('serviceWorker' in navigator) || !swRegistrierung) {
+    updateStatusSetzen('Updates hier nicht verfügbar – Seite neu laden');
+    return;
+  }
+  updateStatusSetzen('🔍 Suche nach Updates …');
+  swRegistrierung.update().then(() => {
+    setTimeout(() => {
+      if (wartenderWorker && navigator.serviceWorker.controller) {
+        updateBannerZeigen();
+        updateStatusSetzen('🎉 Eine neue Version ist da – siehe Hinweis oben.');
+      } else {
+        updateStatusSetzen('✅ Du hast die neueste Version (' + VERSION + ').');
+      }
+    }, 600);
+  }).catch(() => updateStatusSetzen('⚠️ Suche gerade nicht möglich – später erneut versuchen.'));
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    swRegistrierung = reg;
+    if (reg.waiting) wartendenWorkerMerken(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const neu = reg.installing;
+      if (!neu) return;
+      neu.addEventListener('statechange', () => {
+        if (neu.state === 'installed') wartendenWorkerMerken(neu);
+      });
+    });
+    /* Beim Start einmal automatisch suchen, damit wartende Versionen auffallen. */
+    reg.update().catch(() => {});
+  }).catch(() => {});
+  /* Nach dem Worker-Wechsel genau EINMAL neu laden (Schleifen-Schutz). */
+  let updateNeugeladen = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (updateNeugeladen) return;
+    try {
+      if (sessionStorage.getItem('hk-update-reload')) return;
+      sessionStorage.setItem('hk-update-reload', '1');
+    } catch (e) { /* ohne sessionStorage zählt die Variable oben */ }
+    updateNeugeladen = true;
+    window.location.reload();
+  });
+}
+const updateKnopfEl = $('updateKnopf');
+if (updateKnopfEl) updateKnopfEl.addEventListener('click', updateSuchen);
+const updateJetztEl = $('updateJetztKnopf');
+if (updateJetztEl) updateJetztEl.addEventListener('click', () => {
+  if (wartenderWorker) {
+    updateStatusSetzen('⏳ Aktualisiere … die App lädt gleich neu.');
+    wartenderWorker.postMessage({ type: 'SKIP_WAITING' });
+  }
+});
 start();
