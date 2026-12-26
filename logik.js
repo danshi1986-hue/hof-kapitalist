@@ -70,7 +70,36 @@
    ~1,4×10^23 Engel, ein ehrliches Fernziel; KEINE Rückkehr zu den
    alten 10^19-Preisen der Zwischenschritte). Betriebs-Basiswerte,
    Engel-Formel und der Soft-Cap bleiben unverändert; Bestandsschutz
-   wie immer per Test geprüft (kein Stand wird schlechter). */
+   wie immer per Test geprüft (kein Stand wird schlechter).
+   v4.8 (26.12.2026, DRINGENDER HOTFIX – Chanties Screenshot aus v4.7:
+   bei ihm war ALLES „∞"): URSACHE: Mit allen 1.500 Engel-Upgrades
+   (davon ~750 Gewinn-Werke ×3/×5) wuchs das Faktor-Produkt in
+   gewinnFaktor() über die größte darstellbare JavaScript-Zahl
+   (~1,8×10^308) hinaus → Ertrag = Infinity → abrechnen() schrieb
+   Infinity in Geld und Runden-Verdienst → die Übergabe-Formel machte
+   daraus Infinity Engel → danach waren auch Geld und Preise ∞
+   (Anlagen-Preise laufen schon ab ~5.100 Anlagen über: 1,15^n).
+   FIX 1 – SÄTTIGENDE ARITHMETIK: Zentrale Obergrenze MAX_WERT
+   (1×10^300) mit gedeckelt()/malDeckeln() an allen zentralen
+   Rechenstellen (Faktor-Produkte in gewinnFaktor/tempoFaktor/
+   Leiter-Faktoren, Ertrag pro Zyklus, abrechnen, Übergabe,
+   Anlagen-Preise, Tagesbonus, Erfolgs-Belohnungen). Alle Faktoren
+   sind ≥ 1, deshalb ist das Deckelungsergebnis exakt das Minimum
+   aus echtem Wert und Grenze – normale Spielstände rechnen exakt
+   wie bisher (per Simulations- und Faktor-Tests geprüft).
+   FIX 2 – REPARATUR kaputter Stände in spielstandSicher(): Nicht-
+   endliche Kernwerte (Infinity/NaN bzw. null – so landet Infinity
+   nach JSON-Speicherung im Speicher) werden ehrlich ersetzt:
+   Engel aus dem Lebenszeit-Verdienst rückgerechnet, mindestens
+   aber 1,69×10^69 (Chanties letzter bestätigter Stand aus v4.6);
+   Geld → 1×10^60 €; Verdienste → zum reparierten Engel-Stand
+   passende endliche Werte. Der Stand bekommt dann das Kennzeichen
+   `repariert`, die App zeigt einmalig einen ehrlichen Hinweis.
+   Reparatur ist idempotent und lässt gesunde Stände unverändert.
+   ZUSATZ (Chanti, 26.12.2026, 22:09 Uhr): Kaufmengen-Taste ×1000
+   als vierte Stufe neben ×1/×10/×100 – Kauf-Logik, Preis und
+   Cap-Verhalten (99.999) laufen wie bei den bisherigen Stufen über
+   stand.kaufMenge, die Auswahl wird wie gehabt gespeichert. */
 'use strict';
 
 /* ---------- Konstanten ---------- */
@@ -79,6 +108,31 @@ const PREIS_FAKTOR = 1.15;
 
 /* Max-Level (v4): höchstens 99.999 Anlagen je Betrieb – hartes Kauf-Cap. */
 const MAX_ANLAGEN = 99999;
+
+/* ---------- Sättigende Arithmetik (v4.8-Hotfix) ----------
+   MAX_WERT ist die zentrale Obergrenze für JEDEN Spielwert (Geld,
+   Engel, Faktoren, Preise, Erträge). Sie liegt bewusst deutlich unter
+   der größten JavaScript-Zahl (~1,8×10^308), damit auch Summen und
+   Produkte zweier Grenzwerte nicht mehr überlaufen können, bevor sie
+   gedeckelt werden. gedeckelt(x) klemmt einen Wert in den Bereich
+   [−MAX_WERT, +MAX_WERT] (NaN → 0, ±Infinity → ±MAX_WERT);
+   malDeckeln(a, b) multipliziert sättigend. Da alle Spiel-Faktoren
+   ≥ 1 sind, ist das Ergebnis exakt min(echter Wert, MAX_WERT). */
+const MAX_WERT = 1e300;
+function gedeckelt(x) {
+  if (typeof x !== 'number' || isNaN(x)) return 0;
+  if (x > MAX_WERT) return MAX_WERT;
+  if (x < -MAX_WERT) return -MAX_WERT;
+  return x;
+}
+function malDeckeln(a, b) { return gedeckelt(a * b); }
+
+/* Reparatur-Ersatzwerte für kaputte Spielstände (v4.8, siehe
+   spielstandSicher): Geld-Ersatz für die laufende Runde und die
+   Mindest-Engel-Zahl = Chanties letzter bestätigter Stand aus dem
+   v4.6-Screenshot (1,69 Duovigint. Engel = 1,69×10^69). */
+const REPARATUR_GELD = 1e60;
+const REPARATUR_MIN_ENGEL = 1.69e69;
 
 const BETRIEBE = [
   { name: 'Eierstand',          icon: '🥚', basisPreis: 4,           basisErtrag: 1,         basisDauer: 1 },
@@ -568,13 +622,56 @@ function neuerSpielstand() {
 function spielstandSicher(ro) {
   const s = neuerSpielstand();
   if (!ro || typeof ro !== 'object') return s;
-  const zahl = (v, d) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : d);
-  s.geld = zahl(ro.geld, s.geld);
-  s.lebenszeitRunde = zahl(ro.lebenszeitRunde, 0);
-  s.lebenszeitGesamt = zahl(ro.lebenszeitGesamt, 0);
-  s.engel = Math.floor(zahl(ro.engel, 0));
-  s.engelAusgegeben = Math.floor(zahl(ro.engelAusgegeben, 0));
-  s.engelGesamtVerdient = Math.floor(zahl(ro.engelGesamtVerdient, 0));
+  /* v4.8: zahl() deckelt endliche Werte zusätzlich auf MAX_WERT –
+     ein endlicher, aber riesiger Alt-Wert (z. B. 10^305) würde sonst
+     bei der nächsten Multiplikation doch wieder überlaufen. */
+  const zahl = (v, d) => (typeof v === 'number' && isFinite(v) && v >= 0 ? Math.min(v, MAX_WERT) : d);
+  /* ---------- Reparatur kaputter Kernwerte (v4.8-Hotfix) ----------
+     „Kaputt" heißt: Der Wert ist eine nicht-endliche Zahl
+     (Infinity/NaN) oder null. null ist genau das, was aus Infinity
+     wird, wenn der Stand als JSON gespeichert und wieder geladen
+     wird – Chanties v4.7-Stand trug so überall ∞. Fehlende Felder
+     (undefined, alte Stände), Texte oder negative Zahlen sind KEINE
+     Korruption und laufen wie bisher über die Standardwerte.
+     Ersatz-Regeln (ehrlich, großzügig, nichts wird still genullt):
+     · Engel: aus dem endlichen Lebenszeit-Verdienst über die
+       Engel-Formel rückgerechnet, mindestens REPARATUR_MIN_ENGEL
+       (1,69×10^69 = Chanties letzter bestätigter Stand aus v4.6).
+     · Geld: REPARATUR_GELD (1×10^60 €) für die laufende Runde.
+     · Lebenszeit-Verdienst: aus den reparierten Engeln per
+       Umkehr-Formel abgeleitet ((Engel/100)² × Nenner).
+     · Runden-Verdienst: der kleinere der beiden Werte oben.
+     · Engel gesamt verdient: reparierte aktive + ausgegebene Engel.
+     Wurde repariert, bekommt der Stand das Kennzeichen `repariert`
+     (die App zeigt einmalig einen Hinweis). Die Reparatur ist
+     idempotent: Alle Ersatzwerte sind endlich, ein zweites Laden
+     ändert nichts mehr und setzt kein neues Kennzeichen. Gesunde
+     Stände durchlaufen exakt den bisherigen Pfad. */
+  const kernKaputt = v => (typeof v === 'number' && !isFinite(v)) || v === null;
+  const verdienstFuerEngel = e => gedeckelt(Math.pow(e / 100, 2) * ENGEL_NENNER);
+  let repariert = false;
+  let lg = kernKaputt(ro.lebenszeitGesamt) ? null : zahl(ro.lebenszeitGesamt, 0);
+  let eng = kernKaputt(ro.engel) ? null : Math.floor(zahl(ro.engel, 0));
+  if (eng === null) {
+    repariert = true;
+    const ausVerdienst = lg !== null ? Math.floor(100 * Math.sqrt(lg / ENGEL_NENNER)) : 0;
+    eng = Math.min(MAX_WERT, Math.max(ausVerdienst, REPARATUR_MIN_ENGEL));
+  }
+  if (lg === null) { repariert = true; lg = verdienstFuerEngel(eng); }
+  if (kernKaputt(ro.lebenszeitRunde)) { repariert = true; s.lebenszeitRunde = Math.min(lg, verdienstFuerEngel(eng)); }
+  else s.lebenszeitRunde = zahl(ro.lebenszeitRunde, 0);
+  if (kernKaputt(ro.geld)) { repariert = true; s.geld = REPARATUR_GELD; }
+  else s.geld = zahl(ro.geld, s.geld);
+  s.lebenszeitGesamt = lg;
+  s.engel = eng;
+  if (kernKaputt(ro.engelAusgegeben)) {
+    repariert = true;
+    const gesamtRoh = kernKaputt(ro.engelGesamtVerdient) ? null : zahl(ro.engelGesamtVerdient, 0);
+    s.engelAusgegeben = (gesamtRoh !== null && gesamtRoh >= eng) ? Math.floor(gesamtRoh) - eng : 0;
+  } else s.engelAusgegeben = Math.floor(zahl(ro.engelAusgegeben, 0));
+  if (kernKaputt(ro.engelGesamtVerdient)) { repariert = true; s.engelGesamtVerdient = Math.min(MAX_WERT, eng + s.engelAusgegeben); }
+  else s.engelGesamtVerdient = Math.floor(zahl(ro.engelGesamtVerdient, 0));
+  if (repariert) s.repariert = true;
   s.uebergaben = Math.floor(zahl(ro.uebergaben, 0));
   if (Array.isArray(ro.betriebe)) {
     ro.betriebe.forEach((b, i) => {
@@ -619,7 +716,7 @@ function spielstandSicher(ro) {
     ENGEL_UPGRADES.forEach(eu => { s.engelUpgrades[eu.id] = !!ro.engelUpgrades[eu.id]; });
   }
   s.version = 4;
-  if ([1, 10, 100].includes(ro.kaufMenge)) s.kaufMenge = ro.kaufMenge;
+  if ([1, 10, 100, 1000].includes(ro.kaufMenge)) s.kaufMenge = ro.kaufMenge; /* v4.8: ×1000-Stufe (Chantis Wunsch) */
   if (ro.einstellungen && typeof ro.einstellungen === 'object') {
     s.einstellungen.sound = ro.einstellungen.sound !== false;
     s.einstellungen.animationen = ro.einstellungen.animationen !== false;
@@ -690,12 +787,12 @@ function engelBonusPro(s) { return engelSatzStufe(s) + engelWirkungGeld(s); }
    (neue Engel aus dem Runden-Verdienst) ist davon unberührt. */
 const ENGEL_SOFT_CAP = 1000;
 function engelWirksamAnzahl(n) {
-  n = Math.max(0, n || 0);
+  n = Math.max(0, gedeckelt(n || 0)); /* v4.8: Eingang deckeln – log(Infinity) wäre wieder Infinity */
   if (n <= ENGEL_SOFT_CAP) return n;
   return ENGEL_SOFT_CAP * (1 + Math.log(n / ENGEL_SOFT_CAP));
 }
 function engelWirksam(s) { return engelWirksamAnzahl(s.engel); }
-function engelFaktor(s) { return 1 + engelBonusPro(s) * engelWirksam(s); }
+function engelFaktor(s) { return gedeckelt(1 + engelBonusPro(s) * engelWirksam(s)); }
 
 function meilensteineErreicht(anlagen) {
   let n = 0;
@@ -758,12 +855,14 @@ function leiterTempoSchritt(s) { return LEITER_TEMPO_SCHRITT * leiterSchrittVers
 function leiterUpgradeGekauft(s, i, a) { return !!(Array.isArray(s.leiterUpgrades) && s.leiterUpgrades[i] && s.leiterUpgrades[i][a]); }
 
 /* Gewinn-Faktor nur aus dem Leiter-Ausbau (Stufen + Schulung/Meisterbrief).
-   Ohne Leiter oder auf Stufe 1 ohne Upgrades exakt 1 – Migration ändert nichts. */
+   Ohne Leiter oder auf Stufe 1 ohne Upgrades exakt 1 – Migration ändert nichts.
+   v4.8: Multiplikationen sättigend (malDeckeln), damit das Produkt
+   auch mit allen 66 Upgrade-Arten niemals Infinity wird. */
 function leiterGewinnFaktor(s, i) {
   if (!s.leiter[i]) return 1;
   let f = 1 + (leiterStufe(s, i) - 1) * leiterGewinnSchritt(s);
   LEITER_UPGRADE_ARTEN.forEach((art, a) => {
-    if (art.art === 'gewinn' && leiterUpgradeGekauft(s, i, a)) f *= art.faktor;
+    if (art.art === 'gewinn' && leiterUpgradeGekauft(s, i, a)) f = malDeckeln(f, art.faktor);
   });
   return f;
 }
@@ -772,7 +871,7 @@ function leiterTempoFaktor(s, i) {
   if (!s.leiter[i]) return 1;
   let f = 1 + Math.floor(leiterStufe(s, i) / 5) * leiterTempoSchritt(s);
   LEITER_UPGRADE_ARTEN.forEach((art, a) => {
-    if (art.art === 'tempo' && leiterUpgradeGekauft(s, i, a)) f *= art.faktor;
+    if (art.art === 'tempo' && leiterUpgradeGekauft(s, i, a)) f = malDeckeln(f, art.faktor);
   });
   return f;
 }
@@ -781,14 +880,14 @@ function leiterTempoFaktor(s, i) {
 function tempoFaktor(s, i) {
   const a = s.betriebe[i].anlagen;
   let f = Math.pow(2, meilensteineNachArt(a, 'tempo'));
-  f *= spezialFaktoren(a).tempo;
-  s.tempoUpgrades[i].forEach(g => { if (g) f *= 2; });
-  s.globalUpgrades.forEach((g, j) => { if (g && GLOBAL_UPGRADES[j].art === 'tempo') f *= 2; });
-  f *= globalSpezialFaktoren(gesamtAnlagen(s)).tempo;
+  f = malDeckeln(f, spezialFaktoren(a).tempo);
+  s.tempoUpgrades[i].forEach(g => { if (g) f = malDeckeln(f, 2); });
+  s.globalUpgrades.forEach((g, j) => { if (g && GLOBAL_UPGRADES[j].art === 'tempo') f = malDeckeln(f, 2); });
+  f = malDeckeln(f, globalSpezialFaktoren(gesamtAnlagen(s)).tempo);
   for (const eu of ENGEL_WERKE_TEMPO) {
-    if (s.engelUpgrades && s.engelUpgrades[eu.id]) f *= eu.effekt.tempo;
+    if (s.engelUpgrades && s.engelUpgrades[eu.id]) f = malDeckeln(f, eu.effekt.tempo);
   }
-  f *= leiterTempoFaktor(s, i); /* v4.4: Leiter-Ausbau */
+  f = malDeckeln(f, leiterTempoFaktor(s, i)); /* v4.4: Leiter-Ausbau */
   return f;
 }
 
@@ -799,28 +898,33 @@ function dauerSekunden(s, i) {
 
 /* Gewinn-Faktor eines Betriebs OHNE Anlagen-Zahl, Basis-Ertrag und Engel-Bonus:
    Gewinn-Meilensteine, Spezial-Meilensteine, Betriebs-/Global-Upgrades,
-   globale Spezial-Meilensteine und Engel-Upgrades. */
+   globale Spezial-Meilensteine und Engel-Upgrades.
+   v4.8: JEDER Multiplikations-Schritt läuft über malDeckeln – das
+   Gesamt-Produkt (mit allen 1.500 Engel-Upgrades ~750 Gewinn-Werke)
+   lief in v4.7 sonst über 1,8×10^308 hinaus auf Infinity (die
+   Überlauf-Ursache aus Chanties Screenshot). */
 function gewinnFaktor(s, i) {
   const a = s.betriebe[i].anlagen;
   let f = Math.pow(2, meilensteineNachArt(a, 'gewinn'));
-  f *= spezialFaktoren(a).gewinn;
-  s.upgrades[i].forEach((g, j) => { if (g) f *= UPGRADE_FAKTOREN[j]; });
-  s.globalUpgrades.forEach((g, j) => { if (g && GLOBAL_UPGRADES[j].art === 'gewinn') f *= (GLOBAL_UPGRADES[j].faktor || 3); });
-  f *= globalSpezialFaktoren(gesamtAnlagen(s)).gewinn;
+  f = malDeckeln(f, spezialFaktoren(a).gewinn);
+  s.upgrades[i].forEach((g, j) => { if (g) f = malDeckeln(f, UPGRADE_FAKTOREN[j]); });
+  s.globalUpgrades.forEach((g, j) => { if (g && GLOBAL_UPGRADES[j].art === 'gewinn') f = malDeckeln(f, (GLOBAL_UPGRADES[j].faktor || 3)); });
+  f = malDeckeln(f, globalSpezialFaktoren(gesamtAnlagen(s)).gewinn);
   for (const eu of ENGEL_WERKE_GEWINN) {
     if (s.engelUpgrades && s.engelUpgrades[eu.id] &&
-        (eu.effekt.betrieb === undefined || eu.effekt.betrieb === i)) f *= eu.effekt.gewinn;
+        (eu.effekt.betrieb === undefined || eu.effekt.betrieb === i)) f = malDeckeln(f, eu.effekt.gewinn);
   }
-  f *= leiterGewinnFaktor(s, i); /* v4.4: Leiter-Ausbau */
+  f = malDeckeln(f, leiterGewinnFaktor(s, i)); /* v4.4: Leiter-Ausbau */
   return f;
 }
 
 /* Ertrag eines kompletten Zyklus (alle Anlagen, alle Multiplikatoren,
-   inkl. Hof-Engel und 👑 Gold-Status-Bonus). */
+   inkl. Hof-Engel und 👑 Gold-Status-Bonus). v4.8: schrittweise
+   sättigend multipliziert – das Ergebnis ist höchstens MAX_WERT. */
 function ertragProZyklus(s, i) {
   const b = s.betriebe[i];
   if (b.anlagen <= 0) return 0;
-  return b.anlagen * BETRIEBE[i].basisErtrag * gewinnFaktor(s, i) * engelFaktor(s) * goldFaktor(s);
+  return malDeckeln(malDeckeln(malDeckeln(b.anlagen * BETRIEBE[i].basisErtrag, gewinnFaktor(s, i)), engelFaktor(s)), goldFaktor(s));
 }
 
 function gesamtAnlagen(s) { return s.betriebe.reduce((sum, b) => sum + b.anlagen, 0); }
@@ -838,12 +942,16 @@ function betriebEntdeckt(s, i) { /* gekauft werden kann nur, was entdeckt ist */
 
 /* ---------- Kaufen ---------- */
 
-function preisNaechste(i, anlagen) { return BETRIEBE[i].basisPreis * Math.pow(PREIS_FAKTOR, anlagen); }
+/* v4.8: Preise sättigend gedeckelt – 1,15^n läuft ab ~5.100 Anlagen
+   über die größte JavaScript-Zahl hinaus (in v4.7 stand bei Chanti
+   deshalb „Kaufen ×100 – ∞ €" auf dem Knopf). Ein gedeckelter Preis
+   von MAX_WERT ist praktisch unbezahlbar, aber endlich und ehrlich. */
+function preisNaechste(i, anlagen) { return gedeckelt(BETRIEBE[i].basisPreis * Math.pow(PREIS_FAKTOR, anlagen)); }
 
 /* Exakter Gesamtpreis für `menge` weitere Anlagen ab `anlagen`. */
 function kaufPreis(i, anlagen, menge) {
   const start = preisNaechste(i, anlagen);
-  return start * (Math.pow(PREIS_FAKTOR, menge) - 1) / (PREIS_FAKTOR - 1);
+  return gedeckelt(start * (Math.pow(PREIS_FAKTOR, menge) - 1) / (PREIS_FAKTOR - 1));
 }
 
 /* Größte Menge (bis obergrenze), die mit `geld` ab `anlagen` kaufbar ist. */
@@ -1213,7 +1321,12 @@ function abrechnen(s, jetzt, offline) {
       const virtuell = vergangen * offFaktor;
       if (virtuell < dauerMs) return;
       const n = Math.floor(virtuell / dauerMs);
-      verdienst += n * ertrag;
+      /* v4.8: n kann bei winziger Zyklusdauer nicht-endlich werden –
+         dann ist der Verdienst ohnehin an der Obergrenze und der
+         Zyklus startet ehrlich jetzt neu, statt zyklusStart zu
+         zerschießen (Infinity/NaN im Spielstand). */
+      if (!isFinite(n)) { verdienst = MAX_WERT; b.zyklusStart = jetzt; zweiteSchichtAktiv = true; return; }
+      verdienst = gedeckelt(verdienst + malDeckeln(n, ertrag));
       zyklen += n;
       zweiteSchichtAktiv = true;
       b.zyklusStart = jetzt - (virtuell - n * dauerMs) / offFaktor;
@@ -1222,19 +1335,22 @@ function abrechnen(s, jetzt, offline) {
     if (vergangen < dauerMs) return;
     if (s.leiter[i]) {
       const n = Math.floor(vergangen / dauerMs);
-      verdienst += n * ertrag;
+      if (!isFinite(n)) { verdienst = MAX_WERT; b.zyklusStart = jetzt; return; } /* v4.8, siehe oben */
+      verdienst = gedeckelt(verdienst + malDeckeln(n, ertrag));
       zyklen += n;
       b.zyklusStart += n * dauerMs;
     } else {
-      verdienst += ertrag;
+      verdienst = gedeckelt(verdienst + ertrag);
       zyklen += 1;
       b.zyklusStart = null;
     }
   });
   if (verdienst > 0) {
-    s.geld += verdienst;
-    s.lebenszeitRunde += verdienst;
-    s.lebenszeitGesamt += verdienst;
+    /* v4.8: Gutschriften sättigend – Geld und Verdienste laufen an
+       MAX_WERT an, statt auf Infinity zu kippen. */
+    s.geld = gedeckelt(s.geld + verdienst);
+    s.lebenszeitRunde = gedeckelt(s.lebenszeitRunde + verdienst);
+    s.lebenszeitGesamt = gedeckelt(s.lebenszeitGesamt + verdienst);
     s.statistik.zyklen += zyklen;
   }
   return { verdienst, zyklen, zweiteSchicht: zweiteSchichtAktiv };
@@ -1243,17 +1359,20 @@ function abrechnen(s, jetzt, offline) {
 /* ---------- Hof-Engel / Übergabe ---------- */
 
 function engelFuerUebergabe(s) {
-  return Math.floor(100 * Math.sqrt(s.lebenszeitRunde / ENGEL_NENNER));
+  /* v4.8: Runden-Verdienst wird vorher gedeckelt gelesen – selbst ein
+     (z. B. importierter) Infinity-Wert ergäbe so nur den endlichen
+     Grenz-Betrag statt Infinity Engel (die v4.7-Kaskade). */
+  return Math.floor(gedeckelt(100 * Math.sqrt(gedeckelt(s.lebenszeitRunde) / ENGEL_NENNER)));
 }
 
 function uebergabe(s) {
   const neue = engelFuerUebergabe(s);
   if (neue < 1) return 0;
   const behalten = {
-    engel: s.engel + neue,
+    engel: gedeckelt(s.engel + neue), /* v4.8: Engel-Summe sättigend */
     engelAusgegeben: s.engelAusgegeben,
     engelUpgrades: s.engelUpgrades,
-    engelGesamtVerdient: s.engelGesamtVerdient + neue,
+    engelGesamtVerdient: gedeckelt(s.engelGesamtVerdient + neue),
     uebergaben: s.uebergaben + 1,
     lebenszeitGesamt: s.lebenszeitGesamt,
     einstellungen: s.einstellungen,
@@ -1311,7 +1430,9 @@ function laufenderVerdienstProStunde(s) {
   let rate = 0;
   BETRIEBE.forEach((_, i) => {
     if (s.leiter[i] && s.betriebe[i].anlagen >= 1) {
-      rate += ertragProZyklus(s, i) / dauerSekunden(s, i) * 3600;
+      /* v4.8: Stunden-Rate sättigend (Ertrag/Dauer kann sonst bei
+         winziger Dauer überlaufen). */
+      rate = gedeckelt(rate + gedeckelt(ertragProZyklus(s, i) / dauerSekunden(s, i) * 3600));
     }
   });
   return rate;
@@ -1329,7 +1450,7 @@ function tagesbonusVerfuegbar(s, jetztMs) {
 function tagesbonusAbholen(s, jetztMs) {
   if (!tagesbonusVerfuegbar(s, jetztMs)) return 0;
   const betrag = tagesbonusBetrag(s);
-  s.geld += betrag;
+  s.geld = gedeckelt(s.geld + betrag); /* v4.8: sättigend */
   s.tagesbonusDatum = berlinDatum(jetztMs);
   return betrag;
 }
@@ -1389,8 +1510,8 @@ function erfolgAbholen(s, id) {
   const e = erfolgDef(id);
   if (!e || erfolgStatus(s, id) !== 'frei') return null;
   s.erfolge[id] = 'abgeholt';
-  if (e.belohnung.geld) s.geld += e.belohnung.geld;
-  if (e.belohnung.engel) s.engel += e.belohnung.engel;
+  if (e.belohnung.geld) s.geld = gedeckelt(s.geld + e.belohnung.geld); /* v4.8: sättigend */
+  if (e.belohnung.engel) s.engel = gedeckelt(s.engel + e.belohnung.engel);
   return e.belohnung;
 }
 function erfolgeZaehler(s) {
@@ -1513,7 +1634,12 @@ function deutsch(x, stellen) {
 }
 
 function formatZahl(x) {
-  if (!isFinite(x)) return '∞';
+  /* v4.8: Nie mehr „∞" und nie „e+" – ein nicht-endlicher Wert wird
+     als Grenzbetrag MAX_WERT angezeigt (seit der sättigenden
+     Arithmetik können Spielwerte ohnehin nicht mehr überlaufen;
+     das hier ist nur noch die ehrliche Notbremse der Anzeige). */
+  if (typeof x !== 'number' || isNaN(x)) return '0';
+  if (!isFinite(x)) x = x < 0 ? -MAX_WERT : MAX_WERT;
   if (x < 0) return '-' + formatZahl(-x);
   if (x < 1000) {
     /* Kleine Beträge: ganze Euro, außer es gibt echte Cent-Reste. */
@@ -1556,7 +1682,8 @@ function formatDauer(sek) {
 /* ---------- Exporte ---------- */
 
 const API = {
-  PREIS_FAKTOR, MAX_ANLAGEN, BETRIEBE, LEITER, MEILENSTEINE, MEILENSTEIN_ARTEN, meilensteinArt,
+  PREIS_FAKTOR, MAX_ANLAGEN, MAX_WERT, gedeckelt, malDeckeln, REPARATUR_GELD, REPARATUR_MIN_ENGEL,
+  BETRIEBE, LEITER, MEILENSTEINE, MEILENSTEIN_ARTEN, meilensteinArt,
   LEITER_MAX_STUFE, LEITER_GEWINN_SCHRITT, LEITER_TEMPO_SCHRITT, LEITER_STUFEN_KOSTEN_BASIS, LEITER_STUFEN_KOSTEN_WACHSTUM, LEITER_UPGRADE_PREIS_BASIS,
   leiterStufenFaktor, leiterStufenRabattFaktor, leiterOfflineFaktor, leiterSchrittVerstaerkung,
   GOLD_STATUS, goldStatus, goldFaktor,

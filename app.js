@@ -9,7 +9,7 @@ const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
    RELEASE-REGEL: Bei jeder neuen Version alle drei Werte gemeinsam heben:
    (1) diese VERSION-Konstante, (2) die Datei version.json, (3) den Cache-Namen in sw.js.
    Die Tests gleichen die drei Werte gegeneinander ab. */
-const VERSION = '4.7';
+const VERSION = '4.8';
 
 let stand = null;
 let ansicht = 'betriebe';
@@ -973,9 +973,11 @@ $('importKnopf').addEventListener('click', () => {
     const parsed = JSON.parse(text);
     backupAnlegen();
     stand = HK.spielstandSicher(parsed);
+    const importRepariert = !!stand.repariert;
+    if (stand.repariert) delete stand.repariert; /* v4.8: Kennzeichen verbrauchen */
     spezialInit();
     sichern(); renderAlle();
-    toast('📥 Spielstand importiert');
+    toast(importRepariert ? '🛠️ Ein Anzeigefehler mit unendlichen Zahlen wurde repariert – deine Werte sind wieder gültig.' : '📥 Spielstand importiert');
   } catch (e) { toast('⚠️ Das war kein gültiger Spielstand'); }
 });
 $('backupKnopf').addEventListener('click', () => {
@@ -983,9 +985,11 @@ $('backupKnopf').addEventListener('click', () => {
   if (!liste.length) { toast('Noch keine Sicherung vorhanden'); return; }
   try {
     stand = HK.spielstandSicher(JSON.parse(liste[liste.length - 1].daten));
+    const backupRepariert = !!stand.repariert;
+    if (stand.repariert) delete stand.repariert; /* v4.8: Kennzeichen verbrauchen */
     spezialInit();
     sichern(); renderAlle();
-    toast('🛟 Sicherung wiederhergestellt');
+    toast(backupRepariert ? '🛠️ Ein Anzeigefehler mit unendlichen Zahlen wurde repariert – deine Werte sind wieder gültig.' : '🛟 Sicherung wiederhergestellt');
   } catch (e) { toast('⚠️ Sicherung war nicht lesbar'); }
 });
 let resetBestaetigt = false;
@@ -1023,6 +1027,11 @@ function start() {
   document.querySelectorAll('.app-version').forEach(el => { el.textContent = VERSION; });
   const geladen = laden();
   stand = geladen.stand;
+  /* v4.8-Hotfix: Wurde der Spielstand in spielstandSicher() repariert
+     (unendliche Zahlen aus v4.7), Kennzeichen hier verbrauchen und
+     einmalig ehrlich Bescheid sagen – keine stille Änderung. */
+  const wurdeRepariert = !!stand.repariert;
+  if (stand.repariert) delete stand.repariert;
   document.body.classList.toggle('ohne-animationen', stand.einstellungen.animationen === false);
   spezialInit();
   /* v4.5: Heutigen Berliner Spieltag merken und Erfolge einmalig prüfen.
@@ -1035,6 +1044,7 @@ function start() {
     setTimeout(() => toast('🏅 ' + neueErfolgeStart.length + (neueErfolgeStart.length === 1 ? ' Erfolg' : ' Erfolge') + ' freigeschaltet! Belohnungen warten bei „Frei“ 🎁', true), 900);
   }
   if (geladen.wiederhergestellt) setTimeout(() => toast('🛟 Spielstand war beschädigt – Sicherung wiederhergestellt'), 600);
+  if (wurdeRepariert) setTimeout(() => toast('🛠️ Ein Anzeigefehler mit unendlichen Zahlen wurde repariert – deine Werte sind wieder gültig.', true), 1500);
   /* v4.6 Nachtrag: Einmaliger ehrlicher Hinweis für Bestandsspieler mit
      mehr als 1.000 Engeln – der Engel-Bonus wächst ab 1.000 Engeln jetzt
      langsamer (Soft-Cap), damit die Zahlen nicht mehr explodieren.
