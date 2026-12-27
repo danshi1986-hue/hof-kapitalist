@@ -9,7 +9,7 @@ const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
    RELEASE-REGEL: Bei jeder neuen Version alle drei Werte gemeinsam heben:
    (1) diese VERSION-Konstante, (2) die Datei version.json, (3) den Cache-Namen in sw.js.
    Die Tests gleichen die drei Werte gegeneinander ab. */
-const VERSION = '5.0';
+const VERSION = '5.1';
 
 let root = null;  /* v5.0: Wurzel-Spielstand mit beiden Welten */
 let stand = null; /* v5.0: immer der Welt-Stand der AKTIVEN Welt (Erde oder Mond) */

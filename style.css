@@ -78,7 +78,7 @@ body {
   15% { opacity: 1; transform: translateY(0) scale(1.08); }
   100% { opacity: 0; transform: translateY(-46px) scale(1); }
 }
-.geld-label { font-size: 12px; color: var(--gedaempft); font-weight: 600; }
+.geld-label { font-size: 12px; color: var(--gedaempft); font-weight: 600; overflow-wrap: anywhere; }
 /* Größer, fetter und mit weichem Gold-Schimmer (v4.5). */
 .geld-wert {
   /* Layout-Schutz (v4.6): Schrift wächst mit der Bildschirmbreite und
@@ -98,16 +98,35 @@ body {
 }
 .geld-wert.puls { transform: scale(1.04); }
 .engel-chip {
-  min-width: 0; overflow-wrap: anywhere;
+  /* Layout-Schutz (v5.1): Der Chip darf sich höchstens gut die Hälfte der
+     Kopf-Zeile nehmen – in v5.0 fraß sein einzeiliger Wunsch-Umfang
+     (lange Einheiten wie „27,1 Undez. Quadragint. Sternen-Engel") fast
+     die ganze Zeile und drückte die Geld-Box auf eine Buchstabenspalte
+     zusammen. Innen darf der Text jederzeit umbrechen (min-width: 0 +
+     overflow-wrap auf dem Text-Span), statt die Nachbarn zu verdrängen. */
+  flex: 0 1 auto; max-width: 54%; min-width: 0; overflow-wrap: anywhere;
   display: flex; align-items: center; gap: 8px;
   background: linear-gradient(180deg, rgba(40,57,44,.88), rgba(22,33,26,.92));
   border: 1px solid var(--glas-rand); border-radius: var(--radius); padding: 8px 12px; box-shadow: var(--glas-schatten);
   font-size: 14px; line-height: 1.25;
 }
+.engel-chip > span { min-width: 0; overflow-wrap: anywhere; }
 .engel-chip small { color: var(--gedaempft); }
 .engel-icon { font-size: 26px; }
 .kopf-version { max-width: 720px; margin: 6px auto 0; text-align: center; font-size: 12px; color: var(--gedaempft); letter-spacing: .02em; position: relative; z-index: 1; }
 .kopf-version .app-version { color: var(--gold); font-weight: 700; }
+
+/* Kopf-Stapelung auf Handy-Breite (v5.1): Bis 560 px liegen Geld-Box und
+   Engel-Chip UNTEREINANDER, jede in voller Breite – so bleibt auch der
+   längste Betrag (dreifach gestapelte Einheiten) groß und lesbar und
+   keine Karte kann je wieder zu einer Buchstabenspalte schrumpfen.
+   Darüber (Tablets/Desktop) bleibt es bei der Zweiteilung mit der
+   Chip-Begrenzung oben. Gilt einheitlich für Erde und Mond. */
+@media (max-width: 560px) {
+  .kopf-zeile { flex-direction: column; }
+  .geld-box { flex: none; width: 100%; }
+  .engel-chip { flex: none; width: 100%; max-width: none; }
+}
 
 /* ---------- Update-Banner ---------- */
 .update-banner {
