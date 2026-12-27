@@ -9,9 +9,10 @@ const BACKUP_ABSTAND_MS = 5 * 60 * 1000;
    RELEASE-REGEL: Bei jeder neuen Version alle drei Werte gemeinsam heben:
    (1) diese VERSION-Konstante, (2) die Datei version.json, (3) den Cache-Namen in sw.js.
    Die Tests gleichen die drei Werte gegeneinander ab. */
-const VERSION = '4.8';
+const VERSION = '5.0';
 
-let stand = null;
+let root = null;  /* v5.0: Wurzel-Spielstand mit beiden Welten */
+let stand = null; /* v5.0: immer der Welt-Stand der AKTIVEN Welt (Erde oder Mond) */
 let ansicht = 'betriebe';
 let letztesBackup = 0;
 let letzterTon = 0;
@@ -20,7 +21,7 @@ let uebergabeBestaetigt = false;
 
 /* ---------- Sound (Web-Audio, ohne Dateien) ---------- */
 function ton(freq, dauer, typ, laut) {
-  if (!stand || !stand.einstellungen.sound) return;
+  if (!root || !root.einstellungen.sound) return;
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -38,9 +39,9 @@ function tonEngel() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => t
 
 /* ---------- Speichern / Laden / Backups ---------- */
 function sichern() {
-  if (!stand) return;
-  stand.zuletztGespeichert = Date.now();
-  try { localStorage.setItem(STAND_KEY, JSON.stringify(stand)); } catch (e) { /* voll/blockiert */ }
+  if (!root) return;
+  root.zuletztGespeichert = Date.now();
+  try { localStorage.setItem(STAND_KEY, JSON.stringify(root)); } catch (e) { /* voll/blockiert */ }
   const jetzt = Date.now();
   if (jetzt - letztesBackup > BACKUP_ABSTAND_MS) backupAnlegen();
 }
@@ -96,6 +97,8 @@ function toast(text, feier) {
   clearTimeout(t._timer);
   t._timer = setTimeout(() => t.classList.remove('sichtbar'), 2600);
 }
+function FG(x) { return HK.formatGeld(x, stand); }
+function bonusText(w) { return HK.formatProzent(HK.gzMalZahl(HK.gzMinus(HK.engelFaktor(w), HK.GZ(1)), 100)); }
 function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 /* ---------- Spezial- & normale Meilensteine: Feier-Meldung beim Erreichen ---------- */
@@ -105,7 +108,7 @@ function spezialInit() {
   bekannteSpezial = new Set();
   bekannteMeilensteine = new Set();
   if (!stand) return;
-  HK.BETRIEBE.forEach((_, i) => {
+  HK.betriebeVon(stand).forEach((_, i) => {
     const a = stand.betriebe[i].anlagen;
     HK.SPEZIAL_MEILENSTEINE.forEach(sm => { if (a >= sm.schwelle) bekannteSpezial.add('b' + i + ':' + sm.schwelle); });
     HK.MEILENSTEINE.forEach(m => { if (a >= m) bekannteMeilensteine.add('m' + i + ':' + m); });
@@ -122,7 +125,7 @@ function belohnungText(sm) {
 function spezialPruefen() {
   if (!stand) return;
   if (!bekannteSpezial) spezialInit();
-  HK.BETRIEBE.forEach((b, i) => {
+  HK.betriebeVon(stand).forEach((b, i) => {
     const a = stand.betriebe[i].anlagen;
     HK.MEILENSTEINE.forEach(m => {
       const key = 'm' + i + ':' + m;
@@ -163,7 +166,7 @@ function renderBetriebe() {
   const liste = $('betriebeListe');
   liste.innerHTML = '';
   kartenRefs = [];
-  HK.BETRIEBE.forEach((b, i) => {
+  HK.betriebeVon(stand).forEach((b, i) => {
     const anlagen = stand.betriebe[i].anlagen;
     const entdeckt = HK.betriebEntdeckt(stand, i);
     if (!entdeckt && anlagen < 1) {
@@ -176,8 +179,8 @@ function renderBetriebe() {
       karte.innerHTML =
         '<div class="betrieb-kopf"><div class="betrieb-icon">' + b.icon + '</div>' +
         '<div class="betrieb-titel"><div class="betrieb-name">' + esc(b.name) + '</div>' +
-        '<div class="betrieb-unter">🔒 Nächster Betrieb – kaufe zuerst eine Anlage beim ' + esc(HK.BETRIEBE[i - 1].name) + ', um ihn zu entdecken.</div></div>' +
-        '<div><div class="anlagen-zahl">–</div><div class="anlagen-label">ab ' + HK.formatGeld(b.basisPreis) + '</div></div></div>';
+        '<div class="betrieb-unter">🔒 Nächster Betrieb – kaufe zuerst eine Anlage beim ' + esc(HK.betriebeVon(stand)[i - 1].name) + ', um ihn zu entdecken.</div></div>' +
+        '<div><div class="anlagen-zahl">–</div><div class="anlagen-label">ab ' + FG(b.basisPreis) + '</div></div></div>';
       liste.appendChild(karte);
       return;
     }
@@ -205,8 +208,8 @@ function renderBetriebe() {
       '<div class="start-flaeche" data-start="' + i + '">' +
         '<div class="betrieb-kopf"><div class="betrieb-icon">' + b.icon + '</div>' +
         '<div class="betrieb-titel"><div class="betrieb-name">' + esc(b.name) + '</div>' +
-        '<div class="betrieb-unter">' + HK.formatGeld(HK.ertragProZyklus(stand, i)) + ' pro Zyklus · ' + HK.formatDauer(HK.dauerSekunden(stand, i)) +
-        (stand.leiter[i] ? '<br><span class="leiter-badge">🧑‍🌾 Leiter ' + esc(HK.LEITER[i].name) + ' · Stufe ' + HK.leiterStufe(stand, i) + ' – läuft automatisch</span>' : '') +
+        '<div class="betrieb-unter">' + FG(HK.ertragProZyklus(stand, i)) + ' pro Zyklus · ' + HK.formatDauer(HK.dauerSekunden(stand, i)) +
+        (stand.leiter[i] ? '<br><span class="leiter-badge">🧑‍🌾 Leiter ' + esc(HK.leiterVon(stand)[i].name) + ' · Stufe ' + HK.leiterStufe(stand, i) + ' – läuft automatisch</span>' : '') +
         '</div></div>' +
         '<div><div class="anlagen-zahl" data-anlagen>' + anlagen + '</div><div class="anlagen-label">Anlagen · max. ' + HK.formatZahl(HK.MAX_ANLAGEN) + '</div></div></div>' +
         '<div class="balken"><div class="balken-fuellung" data-balken></div><div class="balken-text" data-balkentext>' +
@@ -214,7 +217,7 @@ function renderBetriebe() {
       '</div>' +
       '<div class="betrieb-fuss">' +
         '<div class="meilenstein-hinweis">' + msHinweis + '</div>' +
-        '<button class="knopf primaer kauf-knopf" data-kauf="' + i + '">Kaufen ×<span data-menge>' + stand.kaufMenge + '</span><span class="kauf-preis" data-preis></span></button>' +
+        '<button class="knopf primaer kauf-knopf" data-kauf="' + i + '">' + (stand.kaufMenge === 'max' ? 'Kaufen <span data-menge>Max</span>' : 'Kaufen ×<span data-menge>' + stand.kaufMenge + '</span>') + '<span class="kauf-preis" data-preis></span></button>' +
       '</div>';
     liste.appendChild(karte);
     kartenRefs[i] = {
@@ -223,7 +226,8 @@ function renderBetriebe() {
       balkentext: karte.querySelector('[data-balkentext]'),
       anlagenEl: karte.querySelector('[data-anlagen]'),
       kaufKnopf: karte.querySelector('[data-kauf]'),
-      preisEl: karte.querySelector('[data-preis]')
+      preisEl: karte.querySelector('[data-preis]'),
+      mengeEl: karte.querySelector('[data-menge]')
     };
   });
   liste.querySelectorAll('[data-start]').forEach(el => {
@@ -263,19 +267,19 @@ function renderTagesbonus() {
   const verf = HK.tagesbonusVerfuegbar(stand, jetzt);
   letzteBonusVerfuegbar = verf;
   if (verf) {
-    const hatLaufende = HK.laufenderVerdienstProStunde(stand) > 0;
+    const hatLaufende = HK.gzIstPositiv(HK.laufenderVerdienstProStunde(stand));
     box.innerHTML = '<div class="karte bonus-karte"><div class="karte-zeile"><div class="portraet">🎁</div>' +
       '<div class="karte-haupt"><div class="karte-name">Tagesbonus bereit!</div>' +
       '<div class="karte-unter">' + (hatLaufende
         ? 'Dein tägliches Geschenk: eine Stunde Verdienst deiner laufenden Betriebe (mit Leiter).'
         : 'Dein tägliches Geschenk: Noch hast du keine laufenden Betriebe (mit Leiter) – du bekommst den Mindestbetrag.') + '</div></div></div>' +
-      '<div class="preis-zeile"><button class="knopf gold" id="bonusKnopf">🎁 Tagesbonus abholen: <span id="bonusBetrag">' + HK.formatGeld(HK.tagesbonusBetrag(stand)) + '</span></button></div></div>';
+      '<div class="preis-zeile"><button class="knopf gold" id="bonusKnopf">🎁 Tagesbonus abholen: <span id="bonusBetrag">' + FG(HK.tagesbonusBetrag(stand)) + '</span></button></div></div>';
     const k = box.querySelector('#bonusKnopf');
     if (k) k.addEventListener('click', () => {
       const geholt = HK.tagesbonusAbholen(stand, Date.now());
-      if (geholt > 0) {
+      if (HK.gzIstPositiv(geholt)) {
         tonEngel();
-        toast('🎁 Tagesbonus: ' + HK.formatGeld(geholt) + ' eingesammelt!', true);
+        toast('🎁 Tagesbonus: ' + FG(geholt) + ' eingesammelt!', true);
         sichern(); renderAlle();
       }
     });
@@ -291,7 +295,7 @@ function tagesbonusTick() {
   const cd = $('bonusCountdown');
   if (cd) cd.textContent = countdownText(HK.msBisBerlinerMitternacht(Date.now()));
   const bb = $('bonusBetrag');
-  if (bb) bb.textContent = HK.formatGeld(HK.tagesbonusBetrag(stand));
+  if (bb) bb.textContent = FG(HK.tagesbonusBetrag(stand));
   const verf = HK.tagesbonusVerfuegbar(stand, Date.now());
   if (letzteBonusVerfuegbar !== null && verf !== letzteBonusVerfuegbar && ansicht === 'betriebe') renderTagesbonus();
   letzteBonusVerfuegbar = verf;
@@ -310,14 +314,14 @@ function renderLeiter() {
   sk.className = 'karte';
   sk.innerHTML = '<button id="alleLeiterKnopf" class="knopf gold gross"' + (kaufbarStufen.anzahl < 1 ? ' disabled' : '') + '>⚡ Alle Leiter verbessern' + (kaufbarStufen.anzahl > 0 ? ' (' + kaufbarStufen.anzahl + ')' : '') + '</button>' +
     '<p class="erklaerung klein" style="margin:8px 0 0">Wertet alle deine Leiter auf einmal auf – günstigste Stufe zuerst. Jede Stufe gibt ihrem Betrieb <b>+' + prozentAnzeige(HK.leiterGewinnSchritt(stand) * 100) + ' Gewinn</b>, jede 5. Stufe zusätzlich <b>+' + prozentAnzeige(HK.leiterTempoSchritt(stand) * 100) + ' Tempo</b>. Max-Stufe: ' + HK.LEITER_MAX_STUFE + '.</p>' +
-    '<p class="erklaerung klein" style="margin:6px 0 0">🧑‍🌾 Leiter-Upgrades: <b style="color:var(--gold)">' + lz.gekauft + ' von ' + lz.gesamt + '</b> gekauft (' + (HK.LEITER_UPGRADE_ARTEN.length * HK.BETRIEBE.length) + ' Leiter-Upgrades + ' + HK.LEITER_GLOBAL_UPGRADES.length + ' Team-Upgrades unten).</p>';
+    '<p class="erklaerung klein" style="margin:6px 0 0">🧑‍🌾 Leiter-Upgrades: <b style="color:var(--gold)">' + lz.gekauft + ' von ' + lz.gesamt + '</b> gekauft (' + (HK.LEITER_UPGRADE_ARTEN.length * HK.betriebeVon(stand).length) + ' Leiter-Upgrades + ' + HK.LEITER_GLOBAL_UPGRADES.length + ' Team-Upgrades unten).</p>';
   liste.appendChild(sk);
   const alleLeiterEl = sk.querySelector('#alleLeiterKnopf');
   if (alleLeiterEl) alleLeiterEl.addEventListener('click', () => {
     const erg = HK.alleLeiterStufenKaufen(stand);
     if (erg.anzahl > 0) {
       tonKauf();
-      toast('⚡ ' + erg.anzahl + ' Leiter-Stufen gekauft für ' + HK.formatGeld(erg.gesamtPreis) + '!', true);
+      toast('⚡ ' + erg.anzahl + ' Leiter-Stufen gekauft für ' + FG(erg.gesamtPreis) + '!', true);
       sichern(); renderAlle();
     }
   });
@@ -325,32 +329,32 @@ function renderLeiter() {
   const eingestellt = HK.eingestellteLeiter(stand);
   const gk = document.createElement('div');
   gk.className = 'karte';
-  let gh = '<h3>🎓 Team-Upgrades für alle Leiter <small style="color:var(--gedaempft)">(' + eingestellt + ' von ' + HK.BETRIEBE.length + ' Leitern eingestellt)</small></h3>';
+  let gh = '<h3>🎓 Team-Upgrades für alle Leiter <small style="color:var(--gedaempft)">(' + eingestellt + ' von ' + HK.betriebeVon(stand).length + ' Leitern eingestellt)</small></h3>';
   HK.LEITER_GLOBAL_UPGRADES.forEach(g => {
     const gekauft = HK.leiterGlobalGekauft(stand, g.id);
     const frei = HK.leiterGlobalVerfuegbar(stand, g.id);
-    gh += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(g.name) + '</div>' +
+    gh += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(HK.leiterGlobalName(stand, g.id)) + '</div>' +
       '<div class="karte-unter">' + esc(g.text) + ' · braucht ' + g.minLeiter + ' eingestellte Leiter' + (eingestellt < g.minLeiter ? ' (du hast ' + eingestellt + ')' : '') + '</div></div>' +
       (gekauft ? '<div class="status-ok">✅ Gekauft</div>' :
-        '<button class="knopf gold" data-lgupgrade="' + g.id + '"' + (!frei || stand.geld < g.preis ? ' disabled' : '') + '>' + HK.formatGeld(g.preis) + '</button>') + '</div>';
+        '<button class="knopf gold" data-lgupgrade="' + g.id + '"' + (!frei || HK.gzVergleich(stand.geld, HK.GZ(g.preis)) < 0 ? ' disabled' : '') + '>' + FG(g.preis) + '</button>') + '</div>';
   });
   gk.innerHTML = gh;
   liste.appendChild(gk);
   /* Einzelne Leiter */
-  HK.BETRIEBE.forEach((b, i) => {
+  HK.betriebeVon(stand).forEach((b, i) => {
     const hat = stand.leiter[i];
     const anlagen = stand.betriebe[i].anlagen;
     const karte = document.createElement('div');
     karte.className = 'karte leiter-karte' + (!hat && anlagen < 1 ? ' ausgegraut' : '');
     let html =
-      '<div class="karte-zeile"><div class="portraet">' + HK.LEITER[i].icon + '</div>' +
-      '<div class="karte-haupt"><div class="karte-name">' + esc(HK.LEITER[i].name) + '</div>' +
+      '<div class="karte-zeile"><div class="portraet">' + HK.leiterVon(stand)[i].icon + '</div>' +
+      '<div class="karte-haupt"><div class="karte-name">' + esc(HK.leiterVon(stand)[i].name) + '</div>' +
       '<div class="karte-unter">Leiter für: ' + b.icon + ' ' + esc(b.name) + '<br>Startet den Betrieb nach jedem Zyklus automatisch neu – auch offline.</div></div>' +
       (hat ? '<div class="status-ok">✅ Eingestellt</div>' : '') + '</div>';
     if (!hat) {
       const preis = HK.leiterEinstellPreis(stand, i);
       html += '<div class="preis-zeile"><button class="knopf gold" data-leiter="' + i + '"' +
-        (anlagen < 1 || stand.geld < preis ? ' disabled' : '') + '>Einstellen für ' + HK.formatGeld(preis) + '</button></div>';
+        (anlagen < 1 || HK.gzVergleich(stand.geld, preis) < 0 ? ' disabled' : '') + '>Einstellen für ' + FG(preis) + '</button></div>';
       if (HK.leiterGlobalGekauft(stand, 'personalrabatt')) html += '<div class="karte-unter" style="padding-top:4px">🎓 Personalrabatt aktiv: −25 % auf den Einstellpreis</div>';
       if (anlagen < 1) html += '<div class="sperr-hinweis">🔒 Braucht mindestens 1 Anlage beim ' + esc(b.name) + '</div>';
     } else {
@@ -368,7 +372,7 @@ function renderLeiter() {
         if (naechste % 5 === 0) effekt += ' und Tempo +' + prozentAnzeige(HK.leiterTempoSchritt(stand) * 100);
         html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">⬆️ Stufe ' + naechste + '</div>' +
           '<div class="karte-unter">' + effekt + ' für ' + esc(b.name) + '</div></div>' +
-          '<button class="knopf primaer" data-lstufe="' + i + '"' + (stand.geld < preis ? ' disabled' : '') + '>' + HK.formatGeld(preis) + '</button></div>';
+          '<button class="knopf primaer" data-lstufe="' + i + '"' + (HK.gzVergleich(stand.geld, preis) < 0 ? ' disabled' : '') + '>' + FG(preis) + '</button></div>';
       } else {
         html += '<div class="karte-unter" style="padding-top:6px">⭐ <b>Max-Stufe ' + HK.LEITER_MAX_STUFE + ' erreicht!</b></div>';
       }
@@ -378,16 +382,16 @@ function renderLeiter() {
       const luGesamt = HK.LEITER_UPGRADE_ARTEN.length;
       let luGekauft = 0;
       HK.LEITER_UPGRADE_ARTEN.forEach((art, a) => { if (HK.leiterUpgradeGekauft(stand, i, a)) luGekauft++; });
-      if (luGekauft > 0) html += '<div class="karte-unter" style="padding-top:6px">✅ <b>' + luGekauft + ' von ' + luGesamt + ' Leiter-Upgrades</b> für ' + esc(HK.LEITER[i].name) + ' bereits gekauft</div>';
+      if (luGekauft > 0) html += '<div class="karte-unter" style="padding-top:6px">✅ <b>' + luGekauft + ' von ' + luGesamt + ' Leiter-Upgrades</b> für ' + esc(HK.leiterVon(stand)[i].name) + ' bereits gekauft</div>';
       let luGezeigt = 0;
       HK.LEITER_UPGRADE_ARTEN.forEach((art, a) => {
         if (luGezeigt >= 6 || HK.leiterUpgradeGekauft(stand, i, a)) return;
         luGezeigt++;
         const frei = HK.leiterUpgradeVerfuegbar(stand, i, a);
         const preis = HK.leiterUpgradePreis(i, a);
-        html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(HK.leiterUpgradeName(i, a)) + '</div>' +
+        html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(HK.leiterUpgradeName(stand, i, a)) + '</div>' +
           '<div class="karte-unter">' + esc(HK.leiterUpgradeText(a)) + '</div></div>' +
-          '<button class="knopf primaer" data-lupgrade="' + i + ':' + a + '"' + (!frei || stand.geld < preis ? ' disabled' : '') + '>' + HK.formatGeld(preis) + '</button></div>';
+          '<button class="knopf primaer" data-lupgrade="' + i + ':' + a + '"' + (!frei || HK.gzVergleich(stand.geld, preis) < 0 ? ' disabled' : '') + '>' + FG(preis) + '</button></div>';
         if (!frei && stufe < art.stufeMin) {
           html += '<div class="sperr-hinweis">🔒 Braucht Leiter-Stufe ' + art.stufeMin + ' (aktuell: ' + stufe + ')</div>';
         }
@@ -401,26 +405,26 @@ function renderLeiter() {
   liste.querySelectorAll('[data-leiter]').forEach(el => {
     el.addEventListener('click', () => {
       const i = Number(el.getAttribute('data-leiter'));
-      if (HK.leiterKaufen(stand, i)) { tonKauf(); toast('🧑‍🌾 ' + HK.LEITER[i].name + ' eingestellt!'); sichern(); renderAlle(); }
+      if (HK.leiterKaufen(stand, i)) { tonKauf(); toast('🧑‍🌾 ' + HK.leiterVon(stand)[i].name + ' eingestellt!'); sichern(); renderAlle(); }
     });
   });
   liste.querySelectorAll('[data-lstufe]').forEach(el => {
     el.addEventListener('click', () => {
       const i = Number(el.getAttribute('data-lstufe'));
-      if (HK.leiterStufeKaufen(stand, i)) { tonKauf(); toast('📈 ' + HK.LEITER[i].name + ' ist jetzt Stufe ' + HK.leiterStufe(stand, i) + '!'); sichern(); renderAlle(); }
+      if (HK.leiterStufeKaufen(stand, i)) { tonKauf(); toast('📈 ' + HK.leiterVon(stand)[i].name + ' ist jetzt Stufe ' + HK.leiterStufe(stand, i) + '!'); sichern(); renderAlle(); }
     });
   });
   liste.querySelectorAll('[data-lupgrade]').forEach(el => {
     el.addEventListener('click', () => {
       const [i, a] = el.getAttribute('data-lupgrade').split(':').map(Number);
-      if (HK.leiterUpgradeKaufen(stand, i, a)) { tonKauf(); toast('🎓 Leiter-Upgrade gekauft: ' + HK.leiterUpgradeName(i, a) + '!'); sichern(); renderAlle(); }
+      if (HK.leiterUpgradeKaufen(stand, i, a)) { tonKauf(); toast('🎓 Leiter-Upgrade gekauft: ' + HK.leiterUpgradeName(stand, i, a) + '!'); sichern(); renderAlle(); }
     });
   });
   liste.querySelectorAll('[data-lgupgrade]').forEach(el => {
     el.addEventListener('click', () => {
       const id = el.getAttribute('data-lgupgrade');
       const g = HK.leiterGlobalUpgrade(id);
-      if (HK.leiterGlobalKaufen(stand, id)) { tonKauf(); toast('🎓 Team-Upgrade gekauft: ' + g.name + '!', true); sichern(); renderAlle(); }
+      if (HK.leiterGlobalKaufen(stand, id)) { tonKauf(); toast('🎓 Team-Upgrade gekauft: ' + HK.leiterGlobalName(stand, g.id) + '!', true); sichern(); renderAlle(); }
     });
   });
 }
@@ -453,7 +457,7 @@ function renderUpgrades() {
     const erg = HK.alleGeldUpgradesKaufen(stand);
     if (erg.anzahl > 0) {
       tonKauf();
-      toast('⚡ ' + erg.anzahl + ' Upgrades gekauft für ' + HK.formatGeld(erg.gesamtPreis) + '!', true);
+      toast('⚡ ' + erg.anzahl + ' Upgrades gekauft für ' + FG(erg.gesamtPreis) + '!', true);
       sichern(); renderAlle();
     }
   });
@@ -465,7 +469,7 @@ function renderUpgrades() {
   zk.className = 'karte';
   zk.innerHTML = '<h3>🎯 Dein Sammel-Fortschritt</h3>' +
     '<p class="erklaerung" style="margin:0">Geld-Upgrades: <b style="color:var(--gold)">' + z.gekauft + ' von ' + z.gesamt + '</b> gekauft' +
-    ' (je Betrieb 120 Gewinn- + 30 Tempo-Stufen, dazu ' + HK.GLOBAL_UPGRADES.length + ' globale)' +
+    ' (je Betrieb 120 Gewinn- + 30 Tempo-Stufen, dazu ' + HK.globalUpgradesVon(stand).length + ' globale)' +
     ' · ✨ Engel-Upgrades: <b style="color:var(--gold)">' + ez.gekauft + ' von ' + ez.gesamt + '</b> (bei den Engeln 👼)' +
     ' · 🧑‍🌾 Leiter-Upgrades: <b style="color:var(--gold)">' + lz2.gekauft + ' von ' + lz2.gesamt + '</b> (bei den Leitern, dort gibt es auch die Leiter-Stufen bis ' + HK.LEITER_MAX_STUFE + ')' +
     ' · 🍀 Spezial-Meilensteine sind keine Upgrades – die findest du bei den Freischaltungen.</p>';
@@ -478,23 +482,23 @@ function renderUpgrades() {
   const gk = document.createElement('div');
   gk.className = 'karte';
   const gGekauft = stand.globalUpgrades.filter(Boolean).length;
-  let gh = '<h3>🌍 Alle Betriebe <small style="color:var(--gedaempft)">(' + gGekauft + ' von ' + HK.GLOBAL_UPGRADES.length + ' gekauft)</small></h3>';
+  let gh = '<h3>🌍 Alle Betriebe <small style="color:var(--gedaempft)">(' + gGekauft + ' von ' + HK.globalUpgradesVon(stand).length + ' gekauft)</small></h3>';
   if (gGekauft > 0) gh += '<div class="karte-unter" style="padding:3px 0">✅ ' + gGekauft + ' globale Upgrades bereits gekauft</div>';
-  const gOffen = naechsteOffene(stand.globalUpgrades, HK.GLOBAL_UPGRADES.length)
-    .sort((a, b) => HK.GLOBAL_UPGRADES[a].schwelle - HK.GLOBAL_UPGRADES[b].schwelle)
+  const gOffen = naechsteOffene(stand.globalUpgrades, HK.globalUpgradesVon(stand).length)
+    .sort((a, b) => HK.globalUpgradesVon(stand)[a].schwelle - HK.globalUpgradesVon(stand)[b].schwelle)
     .slice(0, 5);
   gk.innerHTML = gh;
   gOffen.forEach(j => {
-    const g = HK.GLOBAL_UPGRADES[j];
+    const g = HK.globalUpgradesVon(stand)[j];
     const frei = HK.globalUpgradeVerfuegbar(stand, j);
     const zeile = document.createElement('div');
     zeile.className = 'preis-zeile';
     zeile.innerHTML = '<div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(g.name) + '</div>' +
-      '<div class="karte-unter">' + esc(HK.globalUpgradeText(g)) + ' · frei bei ' + HK.formatZahl(g.schwelle) + ' Anlagen insgesamt (du hast ' + HK.formatZahl(HK.gesamtAnlagen(stand)) + ')</div></div>' +
-      '<button class="knopf primaer" data-gupgrade="' + j + '"' + (!frei || stand.geld < g.preis ? ' disabled' : '') + '>' + HK.formatGeld(g.preis) + '</button>';
+      '<div class="karte-unter">' + esc(HK.globalUpgradeText(g, stand)) + ' · frei bei ' + HK.formatZahl(g.schwelle) + ' Anlagen insgesamt (du hast ' + HK.formatZahl(HK.gesamtAnlagen(stand)) + ')</div></div>' +
+      '<button class="knopf primaer" data-gupgrade="' + j + '"' + (!frei || HK.gzVergleich(stand.geld, HK.GZ(g.preis)) < 0 ? ' disabled' : '') + '>' + FG(g.preis) + '</button>';
     gk.appendChild(zeile);
   });
-  const gRest = HK.GLOBAL_UPGRADES.length - gGekauft - gOffen.length;
+  const gRest = HK.globalUpgradesVon(stand).length - gGekauft - gOffen.length;
   if (gRest > 0) {
     const hint = document.createElement('div');
     hint.className = 'karte-unter';
@@ -504,7 +508,7 @@ function renderUpgrades() {
   }
   liste.appendChild(gk);
   /* Betriebs-Upgrades: je Leiter Sammel-Zeile + nächste 3 offene Stufen */
-  HK.BETRIEBE.forEach((b, i) => {
+  HK.betriebeVon(stand).forEach((b, i) => {
     if (stand.betriebe[i].anlagen < 1) return;
     const karte = document.createElement('div');
     karte.className = 'karte';
@@ -517,9 +521,9 @@ function renderUpgrades() {
       const gekauft = false;
       const frei = HK.upgradeVerfuegbar(stand, i, j);
       const preis = HK.upgradePreis(i, j);
-      html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(HK.upgradeName(i, j)) + '</div>' +
+      html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(HK.upgradeName(stand, i, j)) + '</div>' +
         '<div class="karte-unter">Ertrag ×' + HK.UPGRADE_FAKTOREN[j] + ' · frei bei ' + HK.formatZahl(HK.UPGRADE_SCHWELLEN[j]) + ' Anlagen</div></div>' +
-        '<button class="knopf primaer" data-upgrade="' + i + ':' + j + '"' + (!frei || stand.geld < preis ? ' disabled' : '') + '>' + HK.formatGeld(preis) + '</button></div>';
+        '<button class="knopf primaer" data-upgrade="' + i + ':' + j + '"' + (!frei || HK.gzVergleich(stand.geld, preis) < 0 ? ' disabled' : '') + '>' + FG(preis) + '</button></div>';
     });
     const gRestB = HK.UPGRADE_SCHWELLEN.length - gGek - gOffenB.length;
     if (gRestB > 0) html += '<div class="karte-unter" style="padding-top:4px">… und ' + gRestB + ' weitere Gewinn-Stufen folgen danach.</div>';
@@ -529,9 +533,9 @@ function renderUpgrades() {
     tOffenB.forEach(j => {
       const frei = HK.tempoUpgradeVerfuegbar(stand, i, j);
       const preis = HK.tempoUpgradePreis(i, j);
-      html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(HK.tempoUpgradeName(i, j)) + '</div>' +
+      html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + esc(HK.tempoUpgradeName(stand, i, j)) + '</div>' +
         '<div class="karte-unter">Tempo ×2 · frei bei ' + HK.formatZahl(HK.TEMPO_UPGRADE_SCHWELLEN[j]) + ' Anlagen</div></div>' +
-        '<button class="knopf primaer" data-tupgrade="' + i + ':' + j + '"' + (!frei || stand.geld < preis ? ' disabled' : '') + '>' + HK.formatGeld(preis) + '</button></div>';
+        '<button class="knopf primaer" data-tupgrade="' + i + ':' + j + '"' + (!frei || HK.gzVergleich(stand.geld, preis) < 0 ? ' disabled' : '') + '>' + FG(preis) + '</button></div>';
     });
     const tRestB = HK.TEMPO_UPGRADE_SCHWELLEN.length - tGek - tOffenB.length;
     if (tRestB > 0) html += '<div class="karte-unter" style="padding-top:4px">… und ' + tRestB + ' weitere Tempo-Stufen folgen danach.</div>';
@@ -553,7 +557,7 @@ function renderUpgrades() {
   liste.querySelectorAll('[data-gupgrade]').forEach(el => {
     el.addEventListener('click', () => {
       const j = Number(el.getAttribute('data-gupgrade'));
-      if (HK.globalUpgradeKaufen(stand, j)) { tonKauf(); toast('🌍 Globales Upgrade: ' + HK.globalUpgradeText(HK.GLOBAL_UPGRADES[j]) + '!'); sichern(); renderAlle(); }
+      if (HK.globalUpgradeKaufen(stand, j)) { tonKauf(); toast('🌍 Globales Upgrade: ' + HK.globalUpgradeText(HK.globalUpgradesVon(stand)[j], stand) + '!'); sichern(); renderAlle(); }
     });
   });
 }
@@ -566,16 +570,16 @@ function renderUpgrades() {
 function renderGoldStatus() {
   const box = $('goldStatusListe');
   if (!box || !stand) return;
-  const gs = HK.goldStatus(stand);
+  const gs = HK.goldStatus(root);
   let html = '<div class="karte gold-status-karte' + (gs.rang && gs.rang.name === 'Gold' ? ' ist-gold' : '') + '"><h3>👑 Gold-Status <small style="color:var(--gedaempft)">(dauerhafter Gewinn-Bonus – bleibt bei Übergaben erhalten)</small></h3>';
   if (gs.rang) {
     html += '<div class="gold-status-aktuell"><span class="gold-status-icon">' + gs.rang.icon + '</span><div><div class="gold-status-name">' + esc(gs.rang.name) + '</div>' +
-      '<div class="karte-unter">Dauerhaft <b style="color:var(--gold)">+' + Math.round(gs.bonus * 100) + ' % Gewinn</b> auf alle Erträge · Verdienst aller Zeiten: ' + HK.formatGeld(stand.lebenszeitGesamt) + '</div></div></div>';
+      '<div class="karte-unter">Dauerhaft <b style="color:var(--gold)">+' + Math.round(gs.bonus * 100) + ' % Gewinn</b> auf alle Erträge · Verdienst aller Zeiten (Erde + Mond zusammen): ' + FG(HK.goldVerdienstGesamt(root)) + '</div></div></div>';
   } else {
-    html += '<p class="erklaerung" style="margin-bottom:4px">Du hast noch keinen Rang. Dein Verdienst aller Zeiten zählt: aktuell ' + HK.formatGeld(stand.lebenszeitGesamt) + ' – bei ' + HK.formatGeld(HK.GOLD_STATUS[0].schwelle) + ' gibt es 🥉 <b>Bronze</b> und dauerhaft +10 % Gewinn auf alles.</p>';
+    html += '<p class="erklaerung" style="margin-bottom:4px">Du hast noch keinen Rang. Dein Verdienst aller Zeiten zählt: aktuell ' + FG(HK.goldVerdienstGesamt(root)) + ' – bei ' + FG(HK.GOLD_STATUS[0].schwelle) + ' gibt es 🥉 <b>Bronze</b> und dauerhaft +10 % Gewinn auf alles.</p>';
   }
   if (gs.naechster) {
-    html += '<div class="karte-unter" style="margin-top:6px">Nächster Rang: ' + gs.naechster.icon + ' <b>' + esc(gs.naechster.name) + '</b> (dauerhaft +' + Math.round(gs.naechster.bonus * 100) + ' %) bei ' + HK.formatGeld(gs.naechster.schwelle) + ' – noch ' + HK.formatGeld(Math.max(0, gs.naechster.schwelle - stand.lebenszeitGesamt)) + ' fehlen</div>' +
+    html += '<div class="karte-unter" style="margin-top:6px">Nächster Rang: ' + gs.naechster.icon + ' <b>' + esc(gs.naechster.name) + '</b> (dauerhaft +' + Math.round(gs.naechster.bonus * 100) + ' %) bei ' + FG(gs.naechster.schwelle) + ' – noch ' + FG(HK.gzMinus(HK.GZ(gs.naechster.schwelle), HK.goldVerdienstGesamt(root))) + ' fehlen</div>' +
       '<div class="fortschritt-mini gold-balken"><div style="width:' + Math.round(gs.fortschritt * 100) + '%"></div></div>';
   } else {
     html += '<div class="karte-unter" style="margin-top:6px">🌟 Höchster Rang erreicht – du bist eine <b>Legende</b>!</div>';
@@ -583,7 +587,7 @@ function renderGoldStatus() {
   html += '<div class="gold-status-leiter">';
   HK.GOLD_STATUS.forEach((r, ri) => {
     const erreicht = gs.index >= ri;
-    html += '<div class="gold-status-stufe' + (erreicht ? ' erreicht' : '') + (r.name === 'Gold' ? ' stufe-gold' : '') + '">' + r.icon + ' <b>' + esc(r.name) + '</b><br><small>+' + Math.round(r.bonus * 100) + ' % · ab ' + HK.formatGeld(r.schwelle) + '</small></div>';
+    html += '<div class="gold-status-stufe' + (erreicht ? ' erreicht' : '') + (r.name === 'Gold' ? ' stufe-gold' : '') + '">' + r.icon + ' <b>' + esc(r.name) + '</b><br><small>+' + Math.round(r.bonus * 100) + ' % · ab ' + FG(r.schwelle) + '</small></div>';
   });
   html += '</div></div>';
   box.innerHTML = html;
@@ -594,7 +598,7 @@ function renderFreischaltungen() {
   renderGoldStatus();
   const liste = $('freischaltungenListe');
   liste.innerHTML = '';
-  HK.BETRIEBE.forEach((b, i) => {
+  HK.betriebeVon(stand).forEach((b, i) => {
     if (stand.betriebe[i].anlagen < 1 && !HK.betriebSichtbar(stand, i)) return;
     const anlagen = stand.betriebe[i].anlagen;
     const karte = document.createElement('div');
@@ -622,7 +626,7 @@ function renderFreischaltungen() {
       (sm.tempo > 1 ? 'alle Gewinne ×' + sm.gewinn + ' & alle Tempos ×' + sm.tempo : 'alle Gewinne ×' + sm.gewinn) +
       (erreicht ? '' : ' <span style="color:var(--gold)">(' + HK.formatZahl(gesamt) + ' / ' + HK.formatZahl(sm.schwelle) + ')</span>') + '</div>';
   });
-  HK.BETRIEBE.forEach((b, i) => {
+  HK.betriebeVon(stand).forEach((b, i) => {
     const anlagen = stand.betriebe[i].anlagen;
     if (anlagen < 1 && !HK.betriebSichtbar(stand, i)) return;
     sh += '<h3 style="font-size:15px;margin-top:10px">' + b.icon + ' ' + esc(b.name) + ' <small style="color:var(--gedaempft)">(' + anlagen + ' Anlagen)</small></h3>';
@@ -645,15 +649,16 @@ function renderFreischaltungen() {
 function renderErfolge() {
   const box = $('erfolgeListe');
   if (!box || !stand) return;
-  const z = HK.erfolgeZaehler(stand);
+  const z = HK.erfolgeZaehler(root);
   let html = '<div class="karte erfolge-karte"><h3>🏅 Erfolge <small style="color:var(--gedaempft)">(' + z.freigeschaltet + ' von ' + z.gesamt + ' freigeschaltet · ' + z.abgeholt + ' Belohnungen abgeholt)</small></h3>' +
     '<p class="erklaerung" style="margin-bottom:4px">Erfolge schalten sich von allein frei, wenn du ihre Bedingung erfüllst. Die Belohnung holst du dir mit dem goldenen Knopf ab – sie bleibt dir auch nach einer Hof-Übergabe erhalten.</p>';
   HK.ERFOLGE.forEach(e => {
-    const st = HK.erfolgStatus(stand, e.id);
+    const st = HK.erfolgStatus(root, e.id);
+    const ew = HK.weltStand(root, e.welt === 'mond' ? 'mond' : 'erde');
     let ist = 0;
-    try { ist = Math.min(e.aktuell(stand) || 0, e.ziel); } catch (err) { ist = 0; }
+    try { ist = ew ? Math.min(e.aktuell(ew, root) || 0, e.ziel) : 0; } catch (err) { ist = 0; }
     html += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + e.icon + ' ' + esc(e.name) + '</div>' +
-      '<div class="karte-unter">' + esc(e.text) + ' · Belohnung: <b style="color:var(--gold)">' + esc(HK.erfolgBelohnungText(e)) + '</b>' +
+      '<div class="karte-unter">' + esc(e.text) + ' · Belohnung: <b style="color:var(--gold)">' + esc(HK.erfolgBelohnungText(e, e.welt)) + '</b>' +
       (st ? '' : ' · Fortschritt: ' + HK.formatZahl(ist) + ' / ' + HK.formatZahl(e.ziel)) + '</div></div>' +
       (st === 'abgeholt'
         ? '<div class="status-ok">✅ Abgeholt</div>'
@@ -667,83 +672,84 @@ function renderErfolge() {
     el.addEventListener('click', () => {
       const id = el.getAttribute('data-erfolg');
       const def = HK.erfolgDef(id);
-      const b = HK.erfolgAbholen(stand, id);
+      const b = HK.erfolgAbholen(root, id);
       if (b) {
         tonEngel();
-        toast('🏅 Erfolg „' + (def ? def.name : id) + '": Belohnung ' + (b.geld ? HK.formatGeld(b.geld) : '+' + b.engel + ' 👼') + ' abgeholt!', true);
+        toast('🏅 Erfolg „' + (def ? def.name : id) + '": Belohnung ' + (b.geld ? HK.formatGeld(b.geld, def && def.welt === 'mond' ? { welt: 'mond' } : stand) : '+' + b.engel + (def && def.welt === 'mond' ? ' ⭐' : ' 👼')) + ' abgeholt!', true);
         sichern(); renderAlle();
       }
     });
   });
 }
 
-/* ---------- Rendern: Engel ---------- */
+/* ---------- Rendern: Engel (je Welt: Hof-Engel 👼 / Sternen-Engel ⭐) ---------- */
 function renderEngel() {
   const el = $('engelInhalt');
+  const info = HK.weltInfo(stand);
+  const titel = $('engelTitel');
+  if (titel) titel.textContent = info.engelIcon + ' ' + info.engelName;
   const neue = HK.engelFuerUebergabe(stand);
   const satzJetzt = Math.round(HK.engelBonusPro(stand) * 100);
   const stufeJetzt = Math.round(HK.engelSatzStufe(stand) * 100);
   const wirkungJetzt = Math.round(HK.engelWirkungGeld(stand) * 100);
-  /* Bonus-Anzeige immer über formatProzent – nie e+-Schreibweise (v4.6). */
-  const bonusJetztText = HK.formatProzent((HK.engelFaktor(stand) - 1) * 100);
-  const bonusDanachText = HK.formatProzent(HK.engelBonusPro(stand) * HK.engelWirksamAnzahl(stand.engel + neue) * 100);
-  const naechsterBei = Math.pow((neue + 1) / 100, 2) * HK.ENGEL_NENNER;
-  const fortschritt = Math.min(1, stand.lebenszeitRunde / naechsterBei);
+  /* Bonus-Anzeige immer über formatProzent – nie e+-Schreibweise. */
+  const bonusJetztText = bonusText(stand);
+  const bonusDanachText = HK.formatProzent(HK.gzMalZahl(HK.gzMalZahl(HK.engelWirksamAnzahl(HK.gzPlus(stand.engel, neue)), HK.engelBonusPro(stand)), 100));
+  /* Nächster Engel bei Runden-Verdienst ((neue+1)/100)² × Nenner (GZ-Rechnung). */
+  const naechsterBei = HK.gzMal(HK.gzPow(HK.gzDurchZahl(HK.gzPlus(neue, HK.GZ(1)), 100), 2), HK.GZ(HK.engelNennerVon(stand)));
+  const fortschritt = Math.min(1, HK.gzZuZahl(HK.gzDurch(stand.lebenszeitRunde, naechsterBei)));
+  const keineNeuen = HK.gzVergleich(neue, HK.GZ(1)) < 0;
   el.innerHTML =
     '<div class="karte"><div class="engel-gross"><div class="zahl">' + HK.formatZahl(stand.engel) + '</div>' +
-    '<div class="label">Aktive Hof-Engel · Bonus: <b style="color:var(--gold)">+' + bonusJetztText + '</b> auf alle Erträge</div></div>' +
-    '<p class="erklaerung">Jeder aktive Hof-Engel gibt für immer +' + satzJetzt + ' % auf alle Erträge' +
+    '<div class="label">Aktive ' + info.engelName + ' · Bonus: <b style="color:var(--gold)">+' + bonusJetztText + '</b> auf alle Erträge</div></div>' +
+    '<p class="erklaerung">Jeder aktive ' + info.engelNameSingular + ' gibt für immer +' + satzJetzt + ' % auf alle Erträge' +
     ' (Engel-Satz +' + stufeJetzt + ' %' + (wirkungJetzt > 0 ? ' plus +' + wirkungJetzt + ' % Engel-Wirkung aus Geld-Upgrades' : '') + '). ' +
-    'Engel bekommst du, wenn du deinen Hof übergibst und neu anfängst – die Engel bleiben dir dabei erhalten.</p>' +
-    (stand.engel > HK.ENGEL_SOFT_CAP ? '<p class="erklaerung">⚖️ <b>Balance-Regel (seit Version 4.6):</b> Bis 1.000 Engel zählt jeder Engel voll. Darüber wächst der Bonus langsamer, damit die Zahlen nicht mehr explodieren – aktuell wirken <b>' + HK.formatZahl(HK.engelWirksam(stand)) + ' Engel</b> voll auf deinen Bonus. <b>Alle deine Engel und Käufe bleiben erhalten</b>, es geht nichts verloren.</p>' : '') +
-    (stand.engelAusgegeben > 0 ? '<p class="erklaerung">Ausgegeben für Engel-Upgrades: <b>' + HK.formatZahl(stand.engelAusgegeben) + ' Engel</b> (diese geben keinen Bonus mehr).</p>' : '') +
-    '<h3>🏠 Hof übergeben</h3>' +
+    info.engelName + ' bekommst du, wenn du ' + (stand.welt === 'mond' ? 'deinen Mond-Hof' : 'deinen Hof') + ' übergibst und neu anfängst – die Engel bleiben dir dabei erhalten.</p>' +
+    (HK.gzVergleich(stand.engel, HK.GZ(HK.ENGEL_SOFT_CAP)) > 0 ? '<p class="erklaerung">⚖️ <b>Balance-Regel:</b> Bis 1.000 Engel zählt jeder Engel voll. Darüber wächst der Bonus langsamer, damit die Zahlen nicht explodieren – aktuell wirken <b>' + HK.formatZahl(HK.engelWirksam(stand)) + ' Engel</b> voll auf deinen Bonus. <b>Neu in Version 5.0:</b> Die Kurve ist oben deutlich großzügiger als früher – deine Engel bringen auch bei riesigen Beständen wieder spürbar mehr, und sie steigen bei jeder Übergabe weiter. <b>Alle deine Engel und Käufe bleiben erhalten</b>, es geht nichts verloren.</p>' : '') +
+    (HK.gzIstPositiv(stand.engelAusgegeben) ? '<p class="erklaerung">Ausgegeben für Engel-Upgrades: <b>' + HK.formatZahl(stand.engelAusgegeben) + ' Engel</b> (diese geben keinen Bonus mehr).</p>' : '') +
+    '<h3>' + (stand.welt === 'mond' ? '🛸 Mond-Hof übergeben' : '🏠 Hof übergeben') + '</h3>' +
     '<p class="erklaerung">Eine Übergabe brächte dir jetzt: <b style="color:var(--gold)">' + HK.formatZahl(neue) + ' neue Engel</b> (danach Bonus +' + bonusDanachText + ').</p>' +
     '<div class="fortschritt-mini"><div style="width:' + Math.round(fortschritt * 100) + '%"></div></div>' +
-    '<p class="erklaerung klein">Verdienst in dieser Runde: ' + HK.formatGeld(stand.lebenszeitRunde) + ' · nächster Engel bei ' + HK.formatGeld(naechsterBei) + '</p>' +
-    '<button id="uebergabeKnopf" class="knopf gold gross"' + (neue < 1 ? ' disabled' : '') + '>' +
-      (neue < 1 ? 'Noch kein neuer Engel möglich' : (uebergabeBestaetigt ? '⚠️ Wirklich übergeben? Erneut tippen!' : '👼 Hof übergeben & ' + HK.formatZahl(neue) + ' Engel holen')) + '</button>' +
+    '<p class="erklaerung klein">Verdienst in dieser Runde: ' + FG(stand.lebenszeitRunde) + ' · nächster Engel bei ' + FG(naechsterBei) + '</p>' +
+    '<button id="uebergabeKnopf" class="knopf gold gross"' + (keineNeuen ? ' disabled' : '') + '>' +
+      (keineNeuen ? 'Noch kein neuer Engel möglich' : (uebergabeBestaetigt ? '⚠️ Wirklich übergeben? Erneut tippen!' : info.engelIcon + ' ' + (stand.welt === 'mond' ? 'Mond-Hof' : 'Hof') + ' übergeben & ' + HK.formatZahl(neue) + ' Engel holen')) + '</button>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">' +
     '<div><h3 style="font-size:14px">Wird zurückgesetzt</h3><ul class="liste-plain"><li>Geld</li><li>Betriebe &amp; Anlagen</li><li>Leiter (inkl. Stufen &amp; Leiter-Upgrades)</li><li>Upgrades (Betrieb &amp; global)</li></ul></div>' +
-    '<div><h3 style="font-size:14px">Bleibt für immer</h3><ul class="liste-plain"><li>Alle Hof-Engel 👼</li><li>Engel-Upgrades ✨</li><li>Dein Gold-Status 👑</li><li>Deine Erfolge 🏅</li><li>Deine Statistik</li><li>Deine Einstellungen</li></ul></div></div></div>';
-  /* ---------- Engel-Upgrades (v4: Sammel-Zeile + nächste 8 offene) ---------- */
+    '<div><h3 style="font-size:14px">Bleibt für immer</h3><ul class="liste-plain"><li>Alle ' + info.engelName + ' ' + info.engelIcon + '</li><li>Engel-Upgrades ✨</li><li>Dein Gold-Status 👑</li><li>Deine Erfolge 🏅</li><li>Deine Statistik</li><li>Deine Einstellungen</li></ul></div></div></div>';
+  /* ---------- Engel-Upgrades (Sammel-Zeile + nächste 8 offene) ---------- */
   const ez = HK.engelUpgradesZaehler(stand);
   const ek = document.createElement('div');
   ek.className = 'karte';
   let eh = '<h3>✨ Engel-Upgrades <small style="color:var(--gedaempft)">(' + ez.gekauft + ' von ' + ez.gesamt + ')</small></h3>' +
-    '<p class="erklaerung">Diese Upgrades bezahlst du mit Hof-Engeln statt mit Geld. Sie bleiben bei jeder Übergabe erhalten. ' +
+    '<p class="erklaerung">Diese Upgrades bezahlst du mit ' + info.engelName + ' statt mit Geld. Sie bleiben bei jeder Übergabe erhalten. ' +
     '<b>Achtung:</b> Ausgegebene Engel geben keinen Bonus mehr – überlege dir gut, wofür du sie einsetzt!</p>' +
     '<p class="erklaerung">Aktive Engel: <b style="color:var(--gold)">' + HK.formatZahl(stand.engel) + ' (+' + bonusJetztText + ')</b> · Ausgegeben: <b>' + HK.formatZahl(stand.engelAusgegeben) + '</b></p>';
-  /* Alles-kaufen-Knopf für Engel-Upgrades (v4.2): fragt vorher nach,
-     weil ausgegebene Engel ihren laufenden Bonus verlieren. */
   const kaufbarEngel = HK.kaufbareEngelUpgrades(stand);
   eh += '<button id="alleEngelUpgradesKnopf" class="knopf gold gross"' + (kaufbarEngel.anzahl < 1 ? ' disabled' : '') + '>⚡ Alle Engel-Upgrades kaufen' + (kaufbarEngel.anzahl > 0 ? ' (' + kaufbarEngel.anzahl + ')' : '') + '</button>' +
     '<p class="erklaerung klein" style="margin:8px 0 4px">Kauft alle Engel-Upgrades, die du dir gerade leisten kannst – günstigste zuerst. Vorher siehst du noch die Gesamtkosten und kannst abbrechen.</p>';
   if (ez.gekauft > 0) eh += '<div class="karte-unter" style="padding:3px 0">✅ ' + ez.gekauft + ' Engel-Upgrades bereits gekauft</div>';
-  const offeneEngel = HK.ENGEL_UPGRADES.filter(eu => !HK.engelUpgradeGekauft(stand, eu.id));
+  const offeneEngel = HK.engelUpgradesVon(stand).filter(eu => !HK.engelUpgradeGekauft(stand, eu.id));
   offeneEngel.slice(0, 8).forEach(eu => {
     const kaufbar = HK.engelUpgradeKaufbar(stand, eu.id);
     eh += '<div class="preis-zeile"><div class="karte-haupt"><div class="karte-name" style="font-size:15px">' + eu.icon + ' ' + esc(eu.name) + '</div>' +
       '<div class="karte-unter">' + esc(eu.text) + '</div></div>' +
-      '<button class="knopf gold" data-engelupgrade="' + eu.id + '"' + (!kaufbar ? ' disabled' : '') + '>' + HK.formatZahl(eu.preis) + ' 👼</button></div>';
+      '<button class="knopf gold" data-engelupgrade="' + eu.id + '"' + (!kaufbar ? ' disabled' : '') + '>' + HK.formatZahl(eu.preis) + ' ' + info.engelIcon + '</button></div>';
   });
   if (offeneEngel.length > 8) eh += '<div class="karte-unter" style="padding-top:4px">… und ' + (offeneEngel.length - 8) + ' weitere Engel-Upgrades folgen danach.</div>';
   ek.innerHTML = eh;
   el.appendChild(ek);
   const alleEngelKnopfEl = ek.querySelector('#alleEngelUpgradesKnopf');
   if (alleEngelKnopfEl) alleEngelKnopfEl.addEventListener('click', () => {
-    const info = HK.kaufbareEngelUpgrades(stand);
-    if (info.anzahl < 1) return;
-    /* Bestätigungs-Dialog im Spiel-Stil (kein Browser-confirm):
-       zeigt Anzahl, Gesamtkosten und den ehrlichen Bonus-Hinweis. */
-    $('engelAlleText').innerHTML = 'Du kaufst <b>' + info.anzahl + ' Engel-Upgrades</b> für insgesamt <b>' + HK.formatZahl(info.gesamtPreis) + ' 👼</b> (günstigste zuerst).' +
+    const info2 = HK.kaufbareEngelUpgrades(stand);
+    if (info2.anzahl < 1) return;
+    $('engelAlleText').innerHTML = 'Du kaufst <b>' + info2.anzahl + ' Engel-Upgrades</b> für insgesamt <b>' + HK.formatZahl(info2.gesamtPreis) + ' ' + info.engelIcon + '</b> (günstigste zuerst).' +
       '<br><br><b>Achtung:</b> Ausgegebene Engel geben keinen Bonus mehr – dein Engel-Bonus sinkt entsprechend.';
     $('engelAlleDialog').classList.remove('versteckt');
   });
   ek.querySelectorAll('[data-engelupgrade]').forEach(knopfEl => {
     knopfEl.addEventListener('click', () => {
       const id = knopfEl.getAttribute('data-engelupgrade');
-      const eu = HK.engelUpgrade(id);
+      const eu = HK.engelUpgradeVon(stand, id);
       if (HK.engelUpgradeKaufen(stand, id)) {
         tonEngel(); toast('✨ Engel-Upgrade gekauft: ' + eu.name + '!');
         sichern(); renderAlle();
@@ -756,7 +762,7 @@ function renderEngel() {
     uebergabeBestaetigt = false;
     backupAnlegen();
     const n = HK.uebergabe(stand);
-    if (n > 0) { tonEngel(); toast('👼 ' + HK.formatZahl(n) + ' Hof-Engel geholt! Bonus jetzt +' + HK.formatProzent((HK.engelFaktor(stand) - 1) * 100)); }
+    if (HK.gzIstPositiv(n)) { tonEngel(); toast(info.engelIcon + ' ' + HK.formatZahl(n) + ' ' + info.engelName + ' geholt! Bonus jetzt +' + bonusText(stand)); }
     spezialInit();
     sichern(); renderAlle();
   });
@@ -768,19 +774,20 @@ function renderStatistik() {
   const stunden = Math.floor(s.spielzeitSek / 3600), minuten = Math.floor((s.spielzeitSek % 3600) / 60);
   $('statistikInhalt').innerHTML =
     '<div class="karte"><div class="stat-gitter">' +
-    '<div class="stat-punkt"><div class="wert">' + HK.formatGeld(stand.lebenszeitGesamt) + '</div><div class="name">Verdienst aller Zeiten</div></div>' +
+    '<div class="stat-punkt"><div class="wert">' + FG(HK.goldVerdienstGesamt(root)) + '</div><div class="name">Verdienst aller Zeiten</div></div>' +
     '<div class="stat-punkt"><div class="wert">' + HK.formatZahl(HK.gesamtAnlagen(stand)) + '</div><div class="name">Anlagen insgesamt</div></div>' +
     '<div class="stat-punkt"><div class="wert">' + HK.formatZahl(s.zyklen) + '</div><div class="name">Zyklen abgeschlossen</div></div>' +
     '<div class="stat-punkt"><div class="wert">' + HK.formatZahl(s.kaeufe) + '</div><div class="name">Anlagen gekauft</div></div>' +
     '<div class="stat-punkt"><div class="wert">' + HK.formatZahl(stand.engelGesamtVerdient) + '</div><div class="name">Engel insgesamt geholt</div></div>' +
-    '<div class="stat-punkt"><div class="wert">' + stand.uebergaben + '</div><div class="name">Hof-Übergaben</div></div>' +
+    '<div class="stat-punkt"><div class="wert">' + stand.uebergaben + '</div><div class="name">' + (stand.welt === 'mond' ? 'Mond-Übergaben' : 'Hof-Übergaben') + '</div></div>' +
+    (function () { const andere = stand.welt === 'erde' ? HK.mondVon(root) : HK.erdeVon(root); return andere ? '<div class="stat-punkt"><div class="wert">' + HK.formatGeld(andere.lebenszeitGesamt, andere) + '</div><div class="name">Verdienst ' + (andere.welt === 'mond' ? 'auf dem Mond 🌕' : 'auf der Erde 🌍') + '</div></div>' : ''; })() +
     '<div class="stat-punkt"><div class="wert">' + stunden + ' Std. ' + minuten + ' Min.</div><div class="name">Spielzeit</div></div>' +
-    '<div class="stat-punkt"><div class="wert">' + HK.formatGeld(stand.lebenszeitRunde) + '</div><div class="name">Verdienst dieser Runde</div></div>' +
-    '<div class="stat-punkt"><div class="wert">' + (HK.goldStatus(stand).rang ? HK.goldStatus(stand).rang.icon + ' ' + esc(HK.goldStatus(stand).rang.name) : '–') + '</div><div class="name">👑 Gold-Status' + (HK.goldStatus(stand).rang ? ' (+' + Math.round(HK.goldStatus(stand).bonus * 100) + ' % Gewinn)' : '') + '</div></div>' +
+    '<div class="stat-punkt"><div class="wert">' + FG(stand.lebenszeitRunde) + '</div><div class="name">Verdienst dieser Runde</div></div>' +
+    '<div class="stat-punkt"><div class="wert">' + (HK.goldStatus(root).rang ? HK.goldStatus(root).rang.icon + ' ' + esc(HK.goldStatus(root).rang.name) : '–') + '</div><div class="name">👑 Gold-Status' + (HK.goldStatus(root).rang ? ' (+' + Math.round(HK.goldStatus(root).bonus * 100) + ' % Gewinn)' : '') + '</div></div>' +
     '</div></div>';
-  $('soundSchalter').checked = stand.einstellungen.sound;
+  $('soundSchalter').checked = root.einstellungen.sound;
   const as = $('animationenSchalter');
-  if (as) as.checked = stand.einstellungen.animationen !== false;
+  if (as) as.checked = root.einstellungen.animationen !== false;
 }
 
 /* ---------- Gesamt-Render ---------- */
@@ -800,29 +807,37 @@ function renderKopf(sofort) {
   if (sofort || geldAnzeigeWert === null) {
     geldAnzeigeWert = stand.geld;
   } else {
-    const diff = stand.geld - geldAnzeigeWert;
-    const schwelle = Math.max(1, Math.abs(stand.geld) * 0.002);
-    geldAnzeigeWert = Math.abs(diff) <= schwelle ? stand.geld : geldAnzeigeWert + diff * 0.3;
+    const diff = HK.gzMinus(stand.geld, geldAnzeigeWert);
+    const schwelleRel = HK.gzMalZahl(HK.gzAbs(stand.geld), 0.002);
+    const schwelle = HK.gzVergleich(schwelleRel, HK.GZ(1)) < 0 ? HK.GZ(1) : schwelleRel; /* wie v4.8: mindestens 1 (kleine Sprünge sofort anzeigen) */
+    geldAnzeigeWert = HK.gzVergleich(HK.gzAbs(diff), schwelle) <= 0 ? stand.geld : HK.gzPlus(geldAnzeigeWert, HK.gzMalZahl(diff, 0.3));
   }
-  $('geldAnzeige').textContent = HK.formatGeld(geldAnzeigeWert);
+  $('geldAnzeige').textContent = FG(geldAnzeigeWert);
+  const info = HK.weltInfo(stand);
+  const gl = $('geldLabel');
+  if (gl) gl.textContent = info.geldLabel;
+  const ei = $('engelChipIcon');
+  if (ei) ei.textContent = info.engelIcon;
+  const en = $('engelChipName');
+  if (en) en.textContent = info.engelName;
   $('engelAnzahl').textContent = HK.formatZahl(stand.engel);
-  $('engelBonus').textContent = '+' + HK.formatProzent((HK.engelFaktor(stand) - 1) * 100) + ' Ertrag';
+  $('engelBonus').textContent = '+' + bonusText(stand) + ' Ertrag';
   /* 👑 Gold-Status-Zeile im Kopf (v4.6): aktueller Rang + Bonus,
      der Gold-Rang wird golden hervorgehoben. */
   const gz = $('goldStatusZeile');
   if (gz) {
-    const gs = HK.goldStatus(stand);
+    const gs = HK.goldStatus(root);
     gz.classList.toggle('gold-rang', !!(gs.rang && gs.rang.name === 'Gold'));
     gz.innerHTML = gs.rang
       ? gs.rang.icon + ' <b>Gold-Status: ' + esc(gs.rang.name) + '</b> · dauerhaft <b>+' + Math.round(gs.bonus * 100) + ' % Gewinn</b> auf alles'
-      : '👑 Gold-Status: noch kein Rang – <b>Bronze</b> ab ' + HK.formatGeld(HK.GOLD_STATUS[0].schwelle) + ' Verdienst aller Zeiten';
+      : '👑 Gold-Status: noch kein Rang – <b>Bronze</b> ab ' + FG(HK.GOLD_STATUS[0].schwelle) + ' Verdienst aller Zeiten';
   }
 }
 
 /* Schwebende „+€“-Partikel an der Geld-Box, wenn ein Zyklus Geld bringt. */
 let letzterPartikel = 0;
 function geldPartikel(betrag) {
-  if (!stand || stand.einstellungen.animationen === false) return;
+  if (!root || root.einstellungen.animationen === false) return;
   const jetzt = Date.now();
   if (jetzt - letzterPartikel < 900) return;
   letzterPartikel = jetzt;
@@ -830,7 +845,7 @@ function geldPartikel(betrag) {
   if (!box) return;
   const p = document.createElement('span');
   p.className = 'geld-partikel';
-  p.textContent = '+' + HK.formatGeld(betrag);
+  p.textContent = '+' + FG(betrag);
   p.style.left = (30 + Math.random() * 40) + '%';
   box.appendChild(p);
   setTimeout(() => p.remove(), 1200);
@@ -844,7 +859,7 @@ let hausTimer = 0;
    läuft jeden Tick) und – gedrosselt alle ~5 Sek. – den Berliner Spieltag
    merken. Neu freigeschaltete Erfolge werden mit Feier-Toast gemeldet. */
 function erfolgeTick() {
-  const neu = HK.erfolgePruefen(stand);
+  const neu = HK.erfolgePruefen(root);
   if (neu.length) {
     neu.forEach(e => {
       tonEngel();
@@ -860,7 +875,7 @@ function erfolgeTick() {
    kompletten Neustart), wird er still neu gesetzt. */
 let letzterGoldIndex = null;
 function goldStatusTick() {
-  const gs = HK.goldStatus(stand);
+  const gs = HK.goldStatus(root);
   if (letzterGoldIndex === null) { letzterGoldIndex = gs.index; return; }
   if (gs.index < letzterGoldIndex) { letzterGoldIndex = gs.index; return; }
   if (gs.index > letzterGoldIndex && gs.rang) {
@@ -870,17 +885,26 @@ function goldStatusTick() {
     if (ansicht === 'freischaltungen') renderFreischaltungen();
     sichern();
   }
+  /* v5.0: Mond-Hof wird mit der Legende frei – einmalig melden. */
+  if (!HK.mondVon(root) && HK.mondFrei(root) && HK.mondFreischalten(root)) {
+    weltWechslerAktualisieren();
+    tonEngel();
+    toast('🚀 Der Mond-Hof ist freigeschaltet! Tippe oben auf 🌕 Mond, um deine zweite Welt zu starten.', true);
+    sichern();
+  }
 }
 function tick(sofort) {
   const jetzt = Date.now();
   /* Fällige Zyklen ohne Leiter vorher merken (für den Münz-Ton). */
   let muenzFaellig = false;
-  HK.BETRIEBE.forEach((_, i) => {
+  HK.betriebeVon(stand).forEach((_, i) => {
     const b = stand.betriebe[i];
     if (!stand.leiter[i] && b.zyklusStart !== null && jetzt - b.zyklusStart >= HK.dauerSekunden(stand, i) * 1000) muenzFaellig = true;
   });
-  const erg = HK.abrechnen(stand, jetzt);
-  if (erg.verdienst > 0) {
+  const erg = HK.abrechnen(stand, jetzt, false);
+  const andereWelt = stand.welt === 'erde' ? HK.mondVon(root) : HK.erdeVon(root);
+  if (andereWelt) HK.abrechnen(andereWelt, jetzt, false); /* Hintergrund-Produktion der anderen Welt */
+  if (HK.gzIstPositiv(erg.verdienst)) {
     const g = $('geldAnzeige');
     g.classList.remove('puls'); void g.offsetWidth; g.classList.add('puls');
     geldPartikel(erg.verdienst);
@@ -894,7 +918,7 @@ function tick(sofort) {
   erfolgeTick();
   goldStatusTick();
   hausTimer += 1;
-  if (hausTimer >= 50) { hausTimer = 0; HK.spieltagMerken(stand, jetzt); }
+  if (hausTimer >= 50) { hausTimer = 0; HK.spieltagMerken(root, jetzt); }
   speicherTimer += 1;
   if (speicherTimer >= 50 || sofort) { speicherTimer = 0; sichern(); }
 }
@@ -906,27 +930,34 @@ function renderBetriebeStrukturPruefen() {
   if (sig !== letzteStruktur) { letzteStruktur = sig; renderBetriebe(); spezialPruefen(); }
 }
 function balkenAktualisieren(jetzt) {
-  HK.BETRIEBE.forEach((_, i) => {
+  HK.betriebeVon(stand).forEach((_, i) => {
     const ref = kartenRefs[i];
     if (!ref) return;
-    const f = HK.zyklusFortschritt(stand, i, jetzt);
     const anlagen = stand.betriebe[i].anlagen;
-    if (anlagen < 1) { ref.balken.style.width = '0%'; return; }
-    if (f === null) {
+    const f = anlagen >= 1 ? HK.zyklusFortschritt(stand, i, jetzt) : null;
+    if (anlagen < 1) {
+      ref.balken.style.width = '0%';
+      /* Kein return: Preis- und Max-Beschriftung unten laufen auch bei 0 Anlagen. */
+    } else if (f === null) {
       ref.balken.style.width = '0%';
       ref.balkentext.textContent = stand.leiter[i] ? 'Läuft …' : 'Tippen zum Starten';
     } else {
       ref.balken.style.width = Math.round(f * 1000) / 10 + '%';
       const restSek = HK.dauerSekunden(stand, i) * (1 - f);
-      ref.balkentext.textContent = Math.round(f * 100) + ' % · ' + HK.formatGeld(HK.ertragProZyklus(stand, i)) + ' · noch ' + HK.formatDauer(Math.max(0, restSek));
+      ref.balkentext.textContent = Math.round(f * 100) + ' % · ' + FG(HK.ertragProZyklus(stand, i)) + ' · noch ' + HK.formatDauer(Math.max(0, restSek));
     }
-    const preis = HK.kaufPreis(i, anlagen, stand.kaufMenge);
     if (anlagen >= HK.MAX_ANLAGEN) {
       ref.preisEl.textContent = 'Max. erreicht';
       ref.kaufKnopf.disabled = true;
+    } else if (stand.kaufMenge === 'max') {
+      const info = HK.maxKaufInfo(stand, i);
+      if (ref.mengeEl) ref.mengeEl.textContent = 'Max (' + info.menge + ')';
+      ref.preisEl.textContent = info.menge > 0 ? ' · ' + FG(info.preis) : '';
+      ref.kaufKnopf.disabled = info.menge < 1;
     } else {
-      ref.preisEl.textContent = HK.formatGeld(preis);
-      ref.kaufKnopf.disabled = stand.geld < preis;
+      const preis = HK.kaufPreis(i, anlagen, stand.kaufMenge);
+      ref.preisEl.textContent = FG(preis);
+      ref.kaufKnopf.disabled = HK.gzVergleich(stand.geld, preis) < 0;
     }
     if (ref.anlagenEl.textContent !== String(anlagen)) ref.anlagenEl.textContent = anlagen;
   });
@@ -946,23 +977,24 @@ document.querySelectorAll('.nav-knopf').forEach(k => {
 });
 document.querySelectorAll('.menge-knopf').forEach(k => {
   k.addEventListener('click', () => {
-    stand.kaufMenge = Number(k.getAttribute('data-menge'));
+    const mv = k.getAttribute('data-menge');
+    stand.kaufMenge = mv === 'max' ? 'max' : Number(mv);
     document.querySelectorAll('.menge-knopf').forEach(x => x.classList.toggle('aktiv', x === k));
-    sichern(); renderBetriebe();
+    sichern(); renderBetriebe(); balkenAktualisieren(Date.now());
   });
 });
 
 /* ---------- Statistik-Knöpfe ---------- */
-$('soundSchalter').addEventListener('change', e => { stand.einstellungen.sound = e.target.checked; sichern(); if (e.target.checked) tonKauf(); });
+$('soundSchalter').addEventListener('change', e => { root.einstellungen.sound = e.target.checked; sichern(); if (e.target.checked) tonKauf(); });
 const animationenSchalterEl = $('animationenSchalter');
 if (animationenSchalterEl) animationenSchalterEl.addEventListener('change', e => {
-  stand.einstellungen.animationen = e.target.checked;
+  root.einstellungen.animationen = e.target.checked;
   document.body.classList.toggle('ohne-animationen', !e.target.checked);
   sichern();
 });
 $('exportKnopf').addEventListener('click', () => {
   sichern();
-  $('exportFeld').value = JSON.stringify(stand);
+  $('exportFeld').value = JSON.stringify(root);
   $('exportFeld').select();
   toast('📤 Spielstand exportiert – Text kopieren & aufbewahren');
 });
@@ -972,9 +1004,10 @@ $('importKnopf').addEventListener('click', () => {
   try {
     const parsed = JSON.parse(text);
     backupAnlegen();
-    stand = HK.spielstandSicher(parsed);
-    const importRepariert = !!stand.repariert;
-    if (stand.repariert) delete stand.repariert; /* v4.8: Kennzeichen verbrauchen */
+    root = HK.spielstandSicher(parsed);
+    aktiveWeltSetzen();
+    const importRepariert = !!root.repariert;
+    if (root.repariert) delete root.repariert; /* v4.8: Kennzeichen verbrauchen */
     spezialInit();
     sichern(); renderAlle();
     toast(importRepariert ? '🛠️ Ein Anzeigefehler mit unendlichen Zahlen wurde repariert – deine Werte sind wieder gültig.' : '📥 Spielstand importiert');
@@ -984,9 +1017,10 @@ $('backupKnopf').addEventListener('click', () => {
   const liste = backupsLesen();
   if (!liste.length) { toast('Noch keine Sicherung vorhanden'); return; }
   try {
-    stand = HK.spielstandSicher(JSON.parse(liste[liste.length - 1].daten));
-    const backupRepariert = !!stand.repariert;
-    if (stand.repariert) delete stand.repariert; /* v4.8: Kennzeichen verbrauchen */
+    root = HK.spielstandSicher(JSON.parse(liste[liste.length - 1].daten));
+    aktiveWeltSetzen();
+    const backupRepariert = !!root.repariert;
+    if (root.repariert) delete root.repariert; /* v4.8: Kennzeichen verbrauchen */
     spezialInit();
     sichern(); renderAlle();
     toast(backupRepariert ? '🛠️ Ein Anzeigefehler mit unendlichen Zahlen wurde repariert – deine Werte sind wieder gültig.' : '🛟 Sicherung wiederhergestellt');
@@ -998,7 +1032,8 @@ $('resetKnopf').addEventListener('click', () => {
   if (!resetBestaetigt) { resetBestaetigt = true; k.textContent = '⚠️ Wirklich ALLES löschen? Erneut tippen!'; setTimeout(() => { resetBestaetigt = false; k.textContent = 'Spielstand komplett löschen'; }, 4000); return; }
   backupAnlegen();
   try { localStorage.removeItem(STAND_KEY); } catch (e) {}
-  stand = HK.neuerSpielstand();
+  root = HK.neuerSpielstand();
+  aktiveWeltSetzen();
   spezialInit();
   resetBestaetigt = false; k.textContent = 'Spielstand komplett löschen';
   sichern(); renderAlle();
@@ -1022,24 +1057,71 @@ if (engelAlleNeinEl) engelAlleNeinEl.addEventListener('click', () => {
   $('engelAlleDialog').classList.add('versteckt');
 });
 
+/* ---------- Welt-Wechsler (v5.0): 🌍 Erde | 🌕 Mond ---------- */
+/* Setzt `stand` auf die aktive Welt des Wurzel-Stands und gleicht die
+   Welt-Oberfläche an (Farbwelt, Wechsler-Knöpfe, Kaufmengen-Knöpfe). */
+function aktiveWeltSetzen() {
+  stand = HK.weltStand(root, root.aktivWelt) || HK.erdeVon(root);
+  if (stand) root.aktivWelt = stand.welt;
+  weltUiSync();
+}
+function weltUiSync() {
+  if (!stand) return;
+  document.body.classList.toggle('welt-mond', stand.welt === 'mond');
+  const we = $('weltErdeKnopf'), wm = $('weltMondKnopf');
+  if (we) we.classList.toggle('aktiv', stand.welt === 'erde');
+  if (wm) {
+    wm.classList.toggle('aktiv', stand.welt === 'mond');
+    const mondDa = !!HK.mondVon(root);
+    wm.classList.toggle('gesperrt', !mondDa);
+    wm.innerHTML = mondDa ? '🌕 Mond' : '🔒 🌕 Mond';
+  }
+  document.querySelectorAll('.menge-knopf').forEach(x => x.classList.toggle('aktiv', x.getAttribute('data-menge') === String(stand.kaufMenge)));
+  const lt = $('leiterTitel');
+  if (lt) lt.textContent = stand.welt === 'mond' ? '👨‍🚀 Deine Mond-Leiter' : '🧑‍🌾 Deine Leiter';
+}
+function weltWechslerAktualisieren() { weltUiSync(); }
+function weltWechseln(w) {
+  if (!root || w === root.aktivWelt) return;
+  if (w === 'mond' && !HK.mondVon(root)) {
+    if (!HK.mondFreischalten(root)) {
+      toast('🔒 Der Mond-Hof schaltet sich mit dem Gold-Status 🌟 Legende frei (Verdienst aller Zeiten: Erde + Mond zusammen). Bleib dran!', true);
+      return;
+    }
+    tonEngel();
+    toast('🚀 Mond-Hof freigeschaltet! Willkommen auf dem Mond, Chanti!', true);
+  }
+  root.aktivWelt = w;
+  aktiveWeltSetzen();
+  uebergabeBestaetigt = false;
+  spezialInit();
+  letzteStruktur = '';
+  sichern(); renderAlle(); tick(true);
+}
+const weltErdeEl = $('weltErdeKnopf');
+if (weltErdeEl) weltErdeEl.addEventListener('click', () => weltWechseln('erde'));
+const weltMondEl = $('weltMondKnopf');
+if (weltMondEl) weltMondEl.addEventListener('click', () => weltWechseln('mond'));
+
 /* ---------- Start ---------- */
 function start() {
   document.querySelectorAll('.app-version').forEach(el => { el.textContent = VERSION; });
   const geladen = laden();
-  stand = geladen.stand;
+  root = geladen.stand;
+  aktiveWeltSetzen();
   /* v4.8-Hotfix: Wurde der Spielstand in spielstandSicher() repariert
      (unendliche Zahlen aus v4.7), Kennzeichen hier verbrauchen und
      einmalig ehrlich Bescheid sagen – keine stille Änderung. */
-  const wurdeRepariert = !!stand.repariert;
-  if (stand.repariert) delete stand.repariert;
-  document.body.classList.toggle('ohne-animationen', stand.einstellungen.animationen === false);
+  const wurdeRepariert = !!root.repariert;
+  if (root.repariert) delete root.repariert;
+  document.body.classList.toggle('ohne-animationen', root.einstellungen.animationen === false);
   spezialInit();
   /* v4.5: Heutigen Berliner Spieltag merken und Erfolge einmalig prüfen.
      Wer durch die neue Version rückwirkend Erfolge erfüllt, bekommt eine
      Sammel-Meldung (keine 20 Einzel-Toasts). */
-  HK.spieltagMerken(stand, Date.now());
-  letzterGoldIndex = HK.goldStatus(stand).index; /* v4.6: kein Aufstiegs-Toast für längst erreichte Ränge */
-  const neueErfolgeStart = HK.erfolgePruefen(stand);
+  HK.spieltagMerken(root, Date.now());
+  letzterGoldIndex = HK.goldStatus(root).index; /* v4.6: kein Aufstiegs-Toast für längst erreichte Ränge */
+  const neueErfolgeStart = HK.erfolgePruefen(root);
   if (neueErfolgeStart.length) {
     setTimeout(() => toast('🏅 ' + neueErfolgeStart.length + (neueErfolgeStart.length === 1 ? ' Erfolg' : ' Erfolge') + ' freigeschaltet! Belohnungen warten bei „Frei“ 🎁', true), 900);
   }
@@ -1051,23 +1133,27 @@ function start() {
      Kein stiller Eingriff: Engel, Käufe und Satz bleiben alle erhalten.
      Die Erklärung steht dauerhaft in der Engel-Ansicht. */
   try {
-    if (stand.engel > HK.ENGEL_SOFT_CAP && !localStorage.getItem('hk-v46-balance-hinweis')) {
-      localStorage.setItem('hk-v46-balance-hinweis', '1');
-      setTimeout(() => toast('⚖️ Balance-Update 4.6: Deine ' + HK.formatZahl(stand.engel) + ' Engel bleiben alle da! Neu: Ab 1.000 Engeln wächst der Engel-Bonus langsamer, damit die Zahlen nicht mehr explodieren. Details bei den Engeln 👼', true), 1800);
+    const erdeStand = HK.erdeVon(root);
+    if (erdeStand && HK.gzVergleich(erdeStand.engel, HK.GZ(HK.ENGEL_SOFT_CAP)) > 0 && !localStorage.getItem('hk-v50-engel-hinweis')) {
+      localStorage.setItem('hk-v50-engel-hinweis', '1');
+      setTimeout(() => toast('⚖️ Version 5.0: Deine ' + HK.formatZahl(erdeStand.engel) + ' Engel bleiben alle da – und sie bringen wieder spürbar mehr! Die Engel-Kurve ist oben großzügiger, und deine Engel steigen bei jeder Übergabe weiter. Details bei den Engeln 👼', true), 1800);
     }
   } catch (e) { /* Hinweis ist optional */ }
-  document.querySelectorAll('.menge-knopf').forEach(x => x.classList.toggle('aktiv', Number(x.getAttribute('data-menge')) === stand.kaufMenge));
-  /* Offline-Verdienst der Leiter-Betriebe (offline=true: Team-Upgrades „Zweite Schicht"/„Nacht-Team" beschleunigen) */
-  const abwesendMs = Date.now() - (stand.zuletztGespeichert || Date.now());
-  const erg = HK.abrechnen(stand, Date.now(), true);
+  weltUiSync();
+  /* Offline-Verdienst BEIDER Welten getrennt (offline=true: Team-Upgrades „Zweite Schicht"/„Nacht-Team" beschleunigen je Welt) */
+  const abwesendMs = Date.now() - (root.zuletztGespeichert || Date.now());
+  const ergE = HK.abrechnen(HK.erdeVon(root), Date.now(), true);
+  const mondStandStart = HK.mondVon(root);
+  const ergM = mondStandStart ? HK.abrechnen(mondStandStart, Date.now(), true) : null;
   renderAlle();
   letzteStruktur = stand.betriebe.map(b => b.anlagen).join(',') + '|' + stand.leiter.join(',');
-  if (erg.verdienst > 0 && abwesendMs > 60 * 1000) {
+  const teile = [];
+  if (HK.gzIstPositiv(ergE.verdienst)) teile.push('🌍 Erde: <b>' + HK.formatGeld(ergE.verdienst, HK.erdeVon(root)) + '</b> (' + HK.formatZahl(ergE.zyklen) + ' Zyklen)');
+  if (ergM && HK.gzIstPositiv(ergM.verdienst)) teile.push('🌕 Mond: <b>' + HK.formatGeld(ergM.verdienst, mondStandStart) + '</b> (' + HK.formatZahl(ergM.zyklen) + ' Zyklen)');
+  if (teile.length && abwesendMs > 60 * 1000) {
     const min = Math.floor(abwesendMs / 60000);
     const dauerText = min >= 60 ? Math.floor(min / 60) + ' Std. ' + (min % 60) + ' Min.' : min + ' Min.';
-    const offFaktor = HK.leiterOfflineFaktor(stand);
-    $('willkommenText').innerHTML = 'Du warst <b>' + dauerText + '</b> weg. Deine Leiter haben weitergearbeitet und <b>' + HK.formatGeld(erg.verdienst) + '</b> verdient (' + HK.formatZahl(erg.zyklen) + ' Zyklen).' +
-      (erg.zweiteSchicht ? '<br>🌙 Dank deiner Team-Upgrades (<b>' + (HK.leiterGlobalGekauft(stand, 'zweite-schicht') ? 'Zweite Schicht' : '') + (HK.leiterGlobalGekauft(stand, 'zweite-schicht') && HK.leiterGlobalGekauft(stand, 'nacht-team') ? ' + ' : '') + (HK.leiterGlobalGekauft(stand, 'nacht-team') ? 'Nacht-Team' : '') + '</b>) haben deine Leiter-Betriebe offline <b>' + (offFaktor >= 3 ? 'dreifach' : 'doppelt') + ' so schnell</b> produziert.' : '');
+    $('willkommenText').innerHTML = 'Du warst <b>' + dauerText + '</b> weg. Deine Leiter haben weitergearbeitet:<br>' + teile.join('<br>');
     $('willkommenKarte').classList.remove('versteckt');
   }
   sichern();

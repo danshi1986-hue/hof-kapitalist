@@ -367,3 +367,55 @@ body.ohne-animationen .geld-wert,
 body.ohne-animationen .ansicht.aktiv { animation: none !important; }
 body.ohne-animationen .geld-wert { background-position: 50% 0; }
 body.ohne-animationen .geld-partikel { display: none !important; }
+
+/* ---------- Welt-Wechsler (v5.0) ---------- */
+.welt-wechsler {
+  display: flex; gap: 8px; max-width: 720px; margin: 10px auto 0; position: relative; z-index: 1;
+}
+.welt-knopf {
+  flex: 1; padding: 9px 10px; border-radius: 99px; cursor: pointer;
+  background: rgba(22,33,26,.75); color: var(--gedaempft);
+  border: 1px solid var(--glas-rand); font-size: 15px; font-weight: 700;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: all .18s ease;
+}
+.welt-knopf.aktiv {
+  background: linear-gradient(180deg, rgba(242,184,75,.28), rgba(242,184,75,.14));
+  color: var(--gold); border-color: rgba(242,184,75,.55);
+  box-shadow: 0 4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12);
+}
+.welt-knopf.gesperrt { opacity: .55; }
+
+/* ---------- Mond-Farbwelt (v5.0): Silber / Blau-Violett statt Grün/Gold ---------- */
+body.welt-mond {
+  --bg: #0a0d1c;
+  --flaeche: #141a30;
+  --flaeche-2: #1b2342;
+  --flaeche-3: #242e56;
+  --rand: #33406e;
+  --text: #eef1ff;
+  --gedaempft: #a9b4dd;
+  --akzent: #9db4ff;
+  --akzent-tief: #5f7fe0;
+  --gold: #cfd8ff;
+  background:
+    radial-gradient(90% 42% at 85% 0%, rgba(157,180,255,.10) 0%, transparent 60%),
+    radial-gradient(120% 60% at 50% 0%, #1a2145 0%, var(--bg) 55%) fixed,
+    var(--bg);
+}
+body.welt-mond #kopf { background: rgba(10,13,28,.85); border-bottom-color: var(--rand); }
+body.welt-mond #kopf::before {
+  background: linear-gradient(115deg, rgba(157,180,255,.16), rgba(150,120,255,.10) 42%, rgba(207,216,255,.05) 68%, rgba(120,160,255,.14));
+  background-size: 220% 100%;
+}
+body.welt-mond .geld-box { background: linear-gradient(180deg, rgba(36,46,86,.88), rgba(20,26,48,.92)); }
+body.welt-mond .geld-wert {
+  background: linear-gradient(90deg, #e8edff, #9db4ff 55%, #cfd8ff);
+  -webkit-background-clip: text; background-clip: text;
+}
+body.welt-mond .welt-knopf { background: rgba(20,26,48,.75); }
+body.welt-mond .welt-knopf.aktiv {
+  background: linear-gradient(180deg, rgba(157,180,255,.30), rgba(157,180,255,.14));
+  color: #dbe4ff; border-color: rgba(157,180,255,.55);
+}
+body.welt-mond .lade-balken .lade-fuellung { background: linear-gradient(90deg, var(--akzent), #cfd8ff); }

@@ -23,15 +23,19 @@
 <header id="kopf">
   <div class="kopf-zeile">
     <div class="geld-box">
-      <div class="geld-label">💰 Dein Geld</div>
+      <div class="geld-label" id="geldLabel">💰 Dein Geld</div>
       <div id="geldAnzeige" class="geld-wert">0 €</div>
     </div>
-    <div class="engel-chip" id="engelChip" title="Hof-Engel">
-      <span class="engel-icon">👼</span>
-      <span><b id="engelAnzahl">0</b> Engel<br><small id="engelBonus">+0 % Ertrag</small></span>
+    <div class="engel-chip" id="engelChip" title="Engel">
+      <span class="engel-icon" id="engelChipIcon">👼</span>
+      <span><b id="engelAnzahl">0</b> <span id="engelChipName">Engel</span><br><small id="engelBonus">+0 % Ertrag</small></span>
     </div>
   </div>
-  <div class="kopf-version">🌾 Chantis Hof-Kapitalist · Version <span class="app-version">4.8</span></div>
+  <div class="welt-wechsler" id="weltWechsler">
+    <button id="weltErdeKnopf" class="welt-knopf aktiv">🌍 Erde</button>
+    <button id="weltMondKnopf" class="welt-knopf gesperrt">🔒 🌕 Mond</button>
+  </div>
+  <div class="kopf-version">🌾 Chantis Hof-Kapitalist · Version <span class="app-version">5.0</span></div>
   <div class="gold-status-zeile" id="goldStatusZeile"></div>
 </header>
 
@@ -46,6 +50,7 @@
         <button data-menge="10" class="menge-knopf">×10</button>
         <button data-menge="100" class="menge-knopf">×100</button>
         <button data-menge="1000" class="menge-knopf">×1000</button>
+        <button data-menge="max" class="menge-knopf">Max</button>
       </div>
     </div>
     <div id="betriebeListe"></div>
@@ -54,8 +59,8 @@
 
   <!-- LEITER -->
   <section id="ansicht-leiter" class="ansicht">
-    <h2>🧑‍🌾 Deine Leiter</h2>
-    <p class="erklaerung">Leiter starten ihren Betrieb nach jedem Zyklus automatisch neu – auch wenn du nicht da bist. Jeder Leiter wird einmal eingestellt und bleibt für die ganze Runde. Neu in 4.7: Jeder Leiter sammelt <b>Stufen bis Stufe 250</b> – jede Stufe gibt seinem Betrieb +25 % Gewinn, jede 5. Stufe zusätzlich +10 % Tempo, und die Stufen-Preise wachsen sanft. Dazu hat jeder Leiter <b>66 eigene Upgrades</b> (Schulung, Erfahrung, Meisterbrief, Vertiefung, Meisterschaft, Legendenbrief und 60 Ausbaustufen bis Stufe 250) und es gibt <b>6 Team-Upgrades</b> für alle Leiter, darunter die „Zweite Schicht“ und das „Nacht-Team“ für schnelleres Offline-Tempo. Mit dem goldenen Knopf ⚡ oben wertest du alle Leiter auf einmal auf.</p>
+    <h2 id="leiterTitel">🧑‍🌾 Deine Leiter</h2>
+    <p class="erklaerung">Leiter starten ihren Betrieb nach jedem Zyklus automatisch neu – auch wenn du nicht da bist. Jeder Leiter wird einmal eingestellt und bleibt für die ganze Runde. Jeder Leiter sammelt <b>Stufen bis Stufe 250</b> – jede Stufe gibt seinem Betrieb +25 % Gewinn, jede 5. Stufe zusätzlich +10 % Tempo, und die Stufen-Preise wachsen sanft. Dazu hat jeder Leiter <b>66 eigene Upgrades</b> (Schulung, Erfahrung, Meisterbrief, Vertiefung, Meisterschaft, Legendenbrief und 60 Ausbaustufen bis Stufe 250) und es gibt <b>6 Team-Upgrades</b> für alle Leiter, darunter die „Zweite Schicht“ und das „Nacht-Team“ für schnelleres Offline-Tempo. Mit dem goldenen Knopf ⚡ oben wertest du alle Leiter auf einmal auf.</p>
     <div id="leiterListe"></div>
   </section>
 
@@ -69,7 +74,7 @@
   <!-- FREISCHALTUNGEN -->
   <section id="ansicht-freischaltungen" class="ansicht">
     <h2>🔓 Freischaltungen</h2>
-    <p class="erklaerung">Bei 25, 100, 300, 500, 700 und 900 Anlagen verdoppelt sich das Tempo eines Betriebs, bei 50, 200, 400, 600, 800 und 1.000 Anlagen sein Gewinn. Dazu kommen 🍀 Spezial-Meilensteine bei schrägen Zahlen wie 77, 333 oder 777 – mit besonders fetten Belohnungen. Hier siehst du, was du schon geschafft hast – und was als Nächstes kommt. Ganz oben wartet dein 👑 <b>Gold-Status</b>: Ränge von Bronze bis Legende für deinen Verdienst aller Zeiten, jeder Rang gibt dauerhaft mehr Gewinn. Darunter deine 🏅 <b>Erfolge</b>: 20 Ziele mit Belohnungen, die dir auch nach einer Hof-Übergabe erhalten bleiben.</p>
+    <p class="erklaerung">Bei 25, 100, 300, 500, 700 und 900 Anlagen verdoppelt sich das Tempo eines Betriebs, bei 50, 200, 400, 600, 800 und 1.000 Anlagen sein Gewinn. Dazu kommen 🍀 Spezial-Meilensteine bei schrägen Zahlen wie 77, 333 oder 777 – mit besonders fetten Belohnungen. Hier siehst du, was du schon geschafft hast – und was als Nächstes kommt. Ganz oben wartet dein 👑 <b>Gold-Status</b>: Ränge von Bronze bis Legende für deinen Verdienst aller Zeiten, jeder Rang gibt dauerhaft mehr Gewinn. Darunter deine 🏅 <b>Erfolge</b>: 25 Ziele mit Belohnungen (20 auf der Erde, 5 auf dem Mond 🌕), die dir auch nach einer Übergabe erhalten bleiben. Neu in 5.0: Mit dem Gold-Status 🌟 <b>Legende</b> schaltest du den <b>Mond-Hof</b> 🚀 frei – eine zweite Welt mit eigener Währung (Mond-Taler 🌕), eigenen Betrieben, Leitern und Sternen-Engeln ⭐. Der Gold-Status zählt den Verdienst beider Welten zusammen.</p>
     <div id="goldStatusListe"></div>
     <div id="erfolgeListe"></div>
     <div id="freischaltungenListe"></div>
@@ -77,7 +82,7 @@
 
   <!-- ENGEL -->
   <section id="ansicht-engel" class="ansicht">
-    <h2>👼 Hof-Engel</h2>
+    <h2 id="engelTitel">👼 Hof-Engel</h2>
     <div id="engelInhalt"></div>
   </section>
 
@@ -96,7 +101,7 @@
     </div>
     <div class="karte">
       <h3>🔄 App-Version &amp; Updates</h3>
-      <p class="erklaerung klein">Du nutzt <b>Version <span class="app-version">4.8</span></b> von Chantis Hof-Kapitalist. Normalerweise aktualisiert sich die App von allein – mit dem Knopf kannst du ein Update sofort erzwingen, falls mal eine alte Version auf dem Handy hängt.</p>
+      <p class="erklaerung klein">Du nutzt <b>Version <span class="app-version">5.0</span></b> von Chantis Hof-Kapitalist. Normalerweise aktualisiert sich die App von allein – mit dem Knopf kannst du ein Update sofort erzwingen, falls mal eine alte Version auf dem Handy hängt.</p>
       <div id="updateBanner" class="update-banner versteckt">
         <span id="updateBannerText">🎉 <b>Neue Version verfügbar!</b> Tippe auf „Jetzt aktualisieren“, um sie zu laden. Dein Spielstand bleibt erhalten.</span>
         <button id="updateJetztKnopf" class="knopf gold">Jetzt aktualisieren</button>
@@ -116,7 +121,10 @@
         🍀 <b>Spezial-Meilensteine</b> – bei Schnapszahlen und Glückszahlen wie 77, 111, 333 oder 777 gibt es extra-fette Boni, z. B. Gewinn ×7!<br>
         5️⃣ <b>Hof-Engel sammeln</b> – Hof übergeben und für jeden Engel dauerhaft Bonus auf alle Erträge bekommen. Globale Upgrades wie die „Goldene Engel-Statue“ machen jeden Engel noch stärker. Engel kannst du auch für starke Engel-Upgrades ausgeben (seit 4.7 gibt es 1.500 davon!) – aber Vorsicht: Ausgegebene Engel geben keinen Bonus mehr. Balance-Regel seit 4.6: Bis 1.000 Engel zählt jeder voll, darüber wächst der Bonus langsamer – so bleiben die Zahlen lesbar und sprengen keine Anzeige mehr.<br>
         6️⃣ <b>Tagesbonus &amp; Erfolge</b> – Jeden Tag (Berliner Zeit) wartet oben bei den Betrieben dein 🎁 Tagesbonus: eine Stunde Verdienst deiner laufenden Betriebe. Und bei den Freischaltungen 🔓 sammeln sich 🏅 Erfolge mit Belohnungen – die bleiben dir für immer, auch nach einer Übergabe.<br>
-        👑 <b>Gold-Status</b> – Dein Verdienst aller Zeiten bringt dir Ränge: 🥉 Bronze, 🥈 Silber, 👑 Gold, 💠 Platin, 💎 Diamant, 🎖️ Meister, 🌟 Legende. Jeder Rang gibt dauerhaft mehr Gewinn auf alles (+10 % je Rang, beim Gold-Rang sogar +25 %) – und bleibt dir bei jeder Hof-Übergabe erhalten.
+        👑 <b>Gold-Status</b> – Dein Verdienst aller Zeiten (Erde + Mond zusammen) bringt dir Ränge: 🥉 Bronze, 🥈 Silber, 👑 Gold, 💠 Platin, 💎 Diamant, 🎖️ Meister, 🌟 Legende. Jeder Rang gibt dauerhaft mehr Gewinn auf alles (+10 % je Rang, beim Gold-Rang sogar +25 %) – und bleibt dir bei jeder Übergabe erhalten.<br>
+        🚀 <b>Mond-Hof (neu in 5.0)</b> – Mit dem Gold-Status 🌟 Legende schaltest du oben über den Welt-Knöpfen deine zweite Welt frei: der Mond 🌕 mit Mond-Talern, 10 eigenen Betrieben (vom Mond-Eierstand bis zum Galaxien-Konzern), eigenen Leitern und eigenen Upgrades. Dort sammelst du ⭐ <b>Sternen-Engel</b> mit eigenen Mond-Übergaben. Beide Welten produzieren auch weiter, während du in der anderen bist – auch offline.<br>
+        🔢 <b>Größere Zahlen (neu in 5.0)</b> – Die Zahlen-Obergrenze ist gefallen: Geld, Engel und Preise wachsen jetzt praktisch unbegrenzt weiter, nichts bleibt mehr stehen und nichts zeigt mehr ∞ an.<br>
+        ⚡ <b>Max-Taste (neu in 5.0)</b> – Bei der Kaufmenge gibt es jetzt „Max“: Ein Tipp kauft so viele Anlagen, wie dein Geld gerade hergibt (bis 99.999 je Betrieb) – der Knopf zeigt vorher Anzahl und Gesamtpreis.
       </p>
     </div>
     <div class="karte">
@@ -136,7 +144,7 @@
       <p class="erklaerung klein">Löscht den kompletten Spielstand – auch die Hof-Engel. Das ist <b>nicht</b> die Hof-Übergabe (die findest du bei den Engeln).</p>
       <button id="resetKnopf" class="knopf gefahr">Spielstand komplett löschen</button>
     </div>
-    <p class="fuss-hinweis">Chantis Hof-Kapitalist · Version <span class="app-version">4.8</span> · Erstellt für Chanti 💚</p>
+    <p class="fuss-hinweis">Chantis Hof-Kapitalist · Version <span class="app-version">5.0</span> · Erstellt für Chanti 💚</p>
   </section>
 </main>
 
